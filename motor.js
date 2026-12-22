@@ -54,10 +54,13 @@ const GL = (() => {
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); return x; };
     const p = gl.createProgram();
     gl.attachShader(p, sh(gl.VERTEX_SHADER, "attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}"));
-    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `precision highp float;varying vec2 v;uniform sampler2D s,m;uniform vec3 q;uniform vec2 px;uniform vec4 c;uniform int mode;uniform vec3 k;uniform float th,so;
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `precision highp float;varying vec2 v;uniform sampler2D s,m;uniform vec3 q;uniform vec2 px;uniform vec4 c;uniform int mode;uniform float ch;uniform vec3 k;uniform float th,so,lf;uniform vec3 t1,t2;
       vec2 cc(vec3 r){return vec2(-.169*r.r-.331*r.g+.5*r.b,.5*r.r-.419*r.g-.081*r.b);}
       void main(){vec3 r=texture2D(s,v).rgb;float a=1.;
-      if(mode==1){float q=texture2D(m,v).a;a=smoothstep(.5-.08-so*.35,.5+.08+so*.3,q);}
+      vec3 o=r;
+      if(mode==1){float c0=0.,w0=0.;for(int i=0;i<25;i++){float f=float(i),ring=ceil(f/8.),an=f*.7854+ring*.39;vec2 u=v+vec2(cos(an),sin(an))*px*ring*2.2;vec3 d=texture2D(s,u).rgb-r;float w=exp(-dot(d,d)*55.);c0+=texture2D(m,u).a*w;w0+=w;}
+        float q=c0/w0;a=smoothstep(.5-.06-so*.3+ch*.3,.5+.1+so*.25+ch*.3,q);}        /* pega el borde al contorno real de la imagen */
+      if(mode==3){vec4 q=texture2D(m,v);a=clamp((q.a-ch*.55)/max(.05,1.-ch*.55-(1.-so)*.12),0.,1.);r=mix(q.rgb,r,smoothstep(.75,1.,q.a));}   /* en el borde usa el color de la persona sin la pared */
       if(mode==2){float d=distance(cc(r),cc(k));a=smoothstep(th*.45,th*.45+.02+so*.2,d);
         if(k.g>k.r&&k.g>k.b)r.g=min(r.g,max(r.r,r.b)+.02);else if(k.b>k.r)r.b=min(r.b,max(r.r,r.g)+.02);}
       /* Retoque: promedia solo tonos parecidos dentro del color de la piel; ojos, cejas y labios conservan el borde. */
@@ -66,14 +69,14 @@ const GL = (() => {
         for(int i=0;i<24;i++){float f=float(i),ring=floor(f/8.)+1.,an=f*.7854+ring*.39;vec3 z=texture2D(s,v+vec2(cos(an),sin(an))*px*ring).rgb;vec3 d=z-o;float w=exp(-dot(d,d)*70.);sum+=z*w;ws+=w;if(i<8)near+=z*.125;}
         r+=(sum/ws-o)*q.x*skin*.92;r+=(o-near)*q.y*(1.-skin*q.x*.8)*1.1;r=clamp(r,0.,1.);
         r=pow(r,vec3(1.-.34*q.z));r+=skin*q.z*.025;float g=dot(r,vec3(.299,.587,.114));r=mix(vec3(g),r,1.+q.z*.1);}
-      r+=c.x*.35;r=(r-.5)*(1.+c.y*.7)+.5;float l=dot(r,vec3(.299,.587,.114));r=mix(vec3(l),r,1.+c.z);
+      r+=c.x*.35;r=(r-.5)*(1.+c.y*.7)+.5;float l=dot(r,vec3(.299,.587,.114));r=mix(vec3(l),r,1.+c.z);r+=t1*(1.-l)+t2*l;r=r*(1.-lf)+lf;
       r.r+=c.w*.1;r.b-=c.w*.1;r=clamp(r,0.,1.);gl_FragColor=vec4(r*a,a);}`));
     gl.linkProgram(p); gl.useProgram(p);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.bindAttribLocation(p, 0, "p");
     gl.vertexAttribPointer(gl.getAttribLocation(p, "p"), 2, gl.FLOAT, false, 0, 0);
-    for (const n of ["s", "m", "c", "mode", "k", "th", "so", "q", "px"]) u[n] = gl.getUniformLocation(p, n);
+    for (const n of ["s", "m", "c", "mode", "k", "th", "so", "q", "px", "ch", "lf", "t1", "t2"]) u[n] = gl.getUniformLocation(p, n);
     for (let i = 0; i < 2; i++) {
       tex[i] = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex[i]);
       for (const [a, b] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
@@ -87,9 +90,9 @@ const GL = (() => {
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     gl.viewport(0, 0, W, H);
     const up = (i, s) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex[i]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, s); };
-    up(0, src); if (mask) up(1, mask);
+    up(0, src); if (mask?.cv) up(1, mask.cv); else if (mask) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex[1]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, mask.w, mask.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, mask.data); } gl.uniform1f(u.ch, c.ch ?? .15); gl.uniform1f(u.lf, c.lf || 0); gl.uniform3f(u.t1, ...(c.t1 || [0, 0, 0])); gl.uniform3f(u.t2, ...(c.t2 || [0, 0, 0]));
     const rr = Math.max(W, H) * .0019; gl.uniform2f(u.px, rr / W, rr / H); gl.uniform3f(u.q, c.sk || 0, c.sh || 0, c.lu || 0); gl.uniform4f(u.c, c.br, c.co, c.sa, c.te);
-    gl.uniform1i(u.mode, mask ? 1 : c.rm === "key" ? 2 : 0);
+    gl.uniform1i(u.mode, mask ? mask.fine ? 3 : 1 : c.rm === "key" ? 2 : 0);
     const n = parseInt(c.key.slice(1), 16);
     gl.uniform3f(u.k, (n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255);
     gl.uniform1f(u.th, c.keyT); gl.uniform1f(u.so, c.soft);
@@ -98,33 +101,46 @@ const GL = (() => {
   };
 })();
 
-/* ---------- Recorte automático de persona (MediaPipe, corre en el equipo) ---------- */
+/* ---------- Recorte automático de persona, en el equipo ----------
+   Rápido (MediaPipe): para la vista en vivo. Fino (Robust Video Matting, GPL-3.0): cabello y bordes suaves; se usa en pausa, al exportar y en vivo si el equipo alcanza. */
 const Seg = (() => {
-  let model, loading, result; const small = document.createElement("canvas"), prev = new Map();
-  const files = window.SEGFILES || {};
+  let model, loading, result, net, netP, ms = 0, live = 0, cap = 0;      // cap: tamaño que el equipo aguanta (1024, 512 o 0)
+  const small = document.createElement("canvas"), prev = new Map(), mem = new Map();
+  const script = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
   const load = () => loading ||= (async () => {
-    await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "selfie_segmentation.js"; s.onload = ok; s.onerror = no; document.head.append(s); });
-    model = new SelfieSegmentation({ locateFile: f => "" + (files[f] || f) });
-    model.setOptions({ modelSelection: 0, selfieMode: false });
-    model.onResults(r => { result = r.segmentationMask; });
-    await model.initialize();
+    await script("selfie_segmentation.js");
+    model = new SelfieSegmentation({ locateFile: f => "" + f });
+    model.setOptions({ modelSelection: 0, selfieMode: false }); model.onResults(r => { result = r.segmentationMask; }); await model.initialize();
   })().catch(e => { loading = null; throw e; });
-  let q = Promise.resolve();
-  const run = async (src, w, h, key, t) => {
-    await load();
-    const k = 320 / Math.max(w, h); small.width = Math.round(w * k); small.height = Math.round(h * k);
-    small.getContext("2d").drawImage(src, 0, 0, small.width, small.height);
-    result = null; await model.send({ image: small }); if (!result) return null;
-    let p = prev.get(key);
-    const cv = document.createElement("canvas"); cv.width = small.width; cv.height = small.height;
-    const g = cv.getContext("2d");
-    if (p && Math.abs(t - p.t) < .15 && p.cv.width === cv.width && p.cv.height === cv.height) {   // suaviza el parpadeo entre cuadros
-      g.globalAlpha = .3; g.drawImage(p.cv, 0, 0); g.globalAlpha = .7; g.globalCompositeOperation = "lighter";
-    }
-    g.drawImage(result, 0, 0, cv.width, cv.height);
-    prev.clear(); prev.set(key, { cv, t }); return cv;
+  const loadFine = () => netP ||= (async () => { await script("tf.min.js"); await tf.setBackend("webgl"); await tf.ready(); if (tf.getBackend() !== "webgl") throw 0; net = await tf.loadGraphModel(new URL("persona-fina.json", document.baseURI).href); const c = document.createElement("canvas"); c.width = 576; c.height = 1024; c.getContext("2d").fillRect(0, 0, 576, 1024); for (const [m, r, lim] of [[1024, .5, 450], [512, 1, 900]]) { let d = 0; for (let i = 0; i < 2; i++) { const a = performance.now(); await fine(c, 576, 1024, "prueba", i / 30, m, r); d = performance.now() - a; } if (d < lim || window.segForce) { cap = m; break; } } return cap > 0; })().catch(e => { console.warn("Recorte fino no disponible", e); return false; });
+  const put = (src, w, h, max) => { const k = Math.min(1, max / Math.max(w, h)); small.width = Math.round(w * k / 16) * 16; small.height = Math.round(h * k / 16) * 16; const g = small.getContext("2d", { willReadFrequently: false }); g.drawImage(src, 0, 0, small.width, small.height); };
+  /* La red recuerda los cuadros anteriores; al saltar en el tiempo se reinicia y repasa el mismo cuadro. */
+  const fine = async (src, w, h, key, t, max, ratio) => {
+    put(src, w, h, max); const W = small.width, H = small.height; let q = mem.get(key);
+    if (q && (Math.abs(t - q.t) > .2 || q.W !== W || q.H !== H)) { q.r.forEach(x => x.dispose()); q = null; mem.delete(key); }
+    let r = q ? q.r : [0, 0, 0, 0].map(() => tf.tensor(0)); const img = tf.tidy(() => tf.browser.fromPixels(small).div(255).expandDims(0)), dr = tf.tensor(ratio); let out;
+    for (let i = q ? 1 : 3; i; i--) { const y = await net.executeAsync({ src: img, r1i: r[0], r2i: r[1], r3i: r[2], r4i: r[3], downsample_ratio: dr }, ["fgr", "pha", "r1o", "r2o", "r3o", "r4o"]); r.forEach(x => x.dispose()); r = y.slice(2); out?.forEach(x => x.dispose()); out = y.slice(0, 2); }
+    const px = tf.tidy(() => tf.concat([out[0].clipByValue(0, 1), out[1].clipByValue(0, 1)], 3).mul(255).round().cast("int32")), data = new Uint8Array(await px.data()); [img, dr, px, ...out].forEach(x => x.dispose());
+    mem.set(key, { r, t, W, H }); while (mem.size > 3) { const k = mem.keys().next().value; mem.get(k).r.forEach(x => x.dispose()); mem.delete(k); }
+    return { data, w: W, h: H, fine: true };
   };
-  return { load, mask: (...a) => q = q.catch(() => {}).then(() => run(...a)) };
+  const quick = async (src, w, h, key, t) => {
+    await load(); const k = 320 / Math.max(w, h); small.width = Math.round(w * k); small.height = Math.round(h * k); small.getContext("2d").drawImage(src, 0, 0, small.width, small.height);
+    result = null; await model.send({ image: small }); if (!result) return null; const p = prev.get(key), cv = document.createElement("canvas"); cv.width = small.width; cv.height = small.height; const g = cv.getContext("2d");
+    if (p && Math.abs(t - p.t) < .15 && p.cv.width === cv.width && p.cv.height === cv.height) { g.globalAlpha = .3; g.drawImage(p.cv, 0, 0); g.globalAlpha = .7; g.globalCompositeOperation = "lighter"; }   // suaviza el parpadeo
+    g.drawImage(result, 0, 0, cv.width, cv.height); if (prev.size > 4) prev.clear(); prev.set(key, { cv, t }); return { cv, w: cv.width, h: cv.height };
+  };
+  const run = async (src, w, h, key, t) => {
+    const M = Seg.mode; if (M === "fast") return quick(src, w, h, key, t);
+    if (M === "export" && await loadFine()) return fine(src, w, h, key, t, cap, cap > 512 ? .5 : 1);
+    if (netP && !cap) return quick(src, w, h, key, t);
+    if (!cap) { loadFine().then(ok => ok && window.redraw?.()); return quick(src, w, h, key, t); }
+    if (M === "still") return fine(src, w, h, key, t, cap, cap > 512 ? .5 : 1);
+    if (live < 6 || ms < 55) { const a = performance.now(), m = await fine(src, w, h, key + "v", t, 512, 1), d = performance.now() - a; live++; if (live > 2) ms = ms ? ms * .8 + d * .2 : d; return m; }   // mide si el equipo alcanza en vivo
+    return quick(src, w, h, key, t);
+  };
+  let q = Promise.resolve();
+  return { mode: "still", load, loadFine, get ready() { return cap > 0; }, get ms() { return ms; }, mask: (...a) => q = q.catch(() => {}).then(() => run(...a)) };
 })();
 
 /* ---------- Dibujo ---------- */
@@ -147,31 +163,29 @@ function holeOf(b, W, H) {
   return [W * .08, H * .1, W * .84, H * .8, Math.min(W, H) * .03];
 }
 async function drawClip(g, c0, frame, W, H, t, o) {
-  const c = clipLook(c0), p = t - o.t0, [zoom, mx, my] = clipMove(c, p, o.t1 - o.t0);
+  const c = clipLook(filterLook(c0)), p = t - o.t0, [zoom, mx, my] = clipMove(c, p, o.t1 - o.t0);
   const b = clipBg(c); drawBg(g, b, W, H, frame, b.k === "vid" ? await bgGet(b, t) : null); if (!frame) return;
   let img = frame.img; const { w, h } = frame;
-  if (c.rm !== "none" || c.br || c.co || c.sa || c.te || c.sk || c.lu || c.sh) {
+  if (c.rm !== "none" || c.br || c.co || c.sa || c.te || c.sk || c.lu || c.sh || c.t1) {
     let mask = null;
     if (c.rm === "auto") try { mask = await Seg.mask(img, w, h, c.id, t); } catch (e) { window.segError?.(e); }
     img = GL(img, w, h, c, mask);
   }
-  g.save();
+  const D = o.t1 - o.t0, A = clipAnim(c, p, D), msk = c.mk && c.mk !== "none", G = msk ? layM.getContext("2d") : g;
+  if (msk) { if (layM.width !== W || layM.height !== H) { layM.width = W; layM.height = H; } else G.clearRect(0, 0, W, H); }
+  const cl = c.crl || 0, ct = c.crt || 0, iw = w * Math.max(.05, 1 - cl - (c.crr || 0)), ih = h * Math.max(.05, 1 - ct - (c.crb || 0)), kx = img.width && img !== frame.img ? img.width / w : 1;      // GL puede entregar la imagen a otro tamaño
+  const move = q => { q.globalAlpha = A.a; q.translate(W / 2 + A.dx * W, H / 2 + A.dy * H); q.rotate(A.r); q.scale(A.s * A.sx, A.s); q.translate(-W / 2, -H / 2); };
+  G.save(); if (!msk) move(G);
   let R = [0, 0, W, H];
-  if (c.fit === "frame") { const [x, y, ww, hh, r] = holeOf(b, W, H); R = [x, y, ww, hh]; g.beginPath(); g.roundRect(x, y, ww, hh, r); g.clip(); }
-  const k = (c.fit === "contain" ? Math.min : Math.max)(R[2] / w, R[3] / h) * c.scale * zoom;
-  g.translate(R[0] + R[2] / 2 + (c.x + mx) * W, R[1] + R[3] / 2 + (c.y + my) * H); g.scale(c.flip ? -k : k, k);
-  g.drawImage(img, -w / 2, -h / 2, w, h); g.restore(); clipOver(g, c, W, H, p);
+  if (c.fit === "frame") { const [x, y, ww, hh, r] = holeOf(b, W, H); R = [x, y, ww, hh]; G.beginPath(); G.roundRect(x, y, ww, hh, r); G.clip(); }
+  const fol = c.trk && trackAt(c, c.a + p * c.speed), k = (c.fit === "contain" ? Math.min : Math.max)(R[2] / iw, R[3] / ih) * c.scale * zoom * (fol ? 1.22 : 1); let X = R[0] + R[2] / 2 + (c.x + mx) * W, Y = R[1] + R[3] / 2 + (c.y + my) * H;
+  if (fol) { const lx = Math.max(0, (iw * k - R[2]) / 2), ly = Math.max(0, (ih * k - R[3]) / 2), fx = ((fol[0] * w - w * cl) / iw - .5) * (c.flip ? -1 : 1), fy = (fol[1] * h - h * ct) / ih - .5; X += clamp(-fx * iw * k, -lx, lx); Y += clamp(-fy * ih * k - R[3] * .1, -ly, ly); }
+  G.translate(X, Y); G.scale(c.flip ? -k : k, k); G.drawImage(img, w * cl * kx, h * ct * kx, iw * kx, ih * kx, -iw / 2, -ih / 2, iw, ih); G.restore();
+  if (msk) { maskLayer(c, W, H); g.save(); move(g); g.drawImage(layM, 0, 0); g.restore(); }
+  clipOver(g, c, W, H, p);
 }
 const FONTS = { Nunito: "800", Fraunces: "700", Montserrat: "700", "Cormorant Garamond": "600", Anton: "400", Figtree: "800" };
 const boxes = new Map();
-function drawImgItem(g, it, W, H, t) {
-  const m = media.get(it.m), im = image(m ? m.url : it.url); if (!im.naturalWidth) return;
-  const w = it.size * W, h = w * im.naturalHeight / im.naturalWidth, x = it.x * W - w / 2, y = it.y * H - h / 2;
-  boxes.set(it.id, [x, y, w, h]); g.save();
-  const e = clamp((t - it.t0) / .22, 0, 1); if (it.an !== "none") g.globalAlpha = Math.min(e, clamp((it.t1 - t) / .2, 0, 1));
-  if (it.plate) { const p = w * .06; g.fillStyle = "#fbfaf7"; g.beginPath(); g.roundRect(x - p, y - p, w + 2 * p, h + 2 * p, p * 1.3); g.fill(); }
-  g.drawImage(im, x, y, w, h); g.restore();
-}
 const layA = document.createElement("canvas"), layB = document.createElement("canvas");
 /* getFrame(clip, tiempoFuente, tiempoProyecto) entrega {img,w,h} o null. */
 async function drawAt(g, W, H, t, getFrame) {
@@ -186,7 +200,7 @@ async function drawAt(g, W, H, t, getFrame) {
     transition(g, A.c.tr, layA, layB, p, W, H, t);
   }
   boxes.clear();
-  for (const k of ["img", "text"]) for (const it of S.items) if (it.k === k && t >= it.t0 && t < it.t1) k === "img" ? drawImgItem(g, it, W, H, t) : drawText(g, it, W, H, t);
+  for (const tx of [false, true]) for (const it of S.items) if ((it.k === "text") === tx && t >= it.t0 && t < it.t1) tx ? drawText(g, it, W, H, t) : await drawImgItem(g, it, W, H, t, getFrame);
 }
 
 /* ---------- Audio ---------- */
@@ -243,7 +257,7 @@ async function mixAudio(T, say) {
   const get = async id => { if (!cache.has(id)) { let b = null; try { b = await decode(media.get(id)); } catch {} cache.set(id, b); } return cache.get(id); };
   for (const o of L) {
     const c = o.c, m = media.get(c.m); if (!m || m.kind !== "video" || !c.vol) continue; say("Preparando el sonido…");
-    const b = await get(c.m); if (!b) continue;
+    let b; if (vkey(c)) { say("Limpiando la voz…"); try { b = (await voiceBuf(m, vkey(c))).buf; } catch (e) { console.error(e); } } b ||= await get(c.m); if (!b) continue;
     const s0 = Math.floor(c.a * b.sampleRate), s1 = Math.min(b.length, Math.floor(c.b * b.sampleRate)); if (s1 <= s0) continue;
     let ch = []; for (let k = 0; k < b.numberOfChannels && k < 2; k++) { const p = b.getChannelData(k).subarray(s0, s1); ch.push(c.speed === 1 ? p : stretch(p, c.speed, b.sampleRate)); }
     const nb = ctx.createBuffer(ch.length, ch[0].length, b.sampleRate); ch.forEach((d, k) => nb.copyToChannel(d, k));
@@ -268,14 +282,16 @@ async function mixAudio(T, say) {
 }
 
 /* ---------- Exportar a MP4, cuadro por cuadro ---------- */
-async function exportVideo(short, fps, say, stop) {
+async function exportVideo(short, fps, say, stop, best = true) {
   const M = window.Mediabunny; if (!M || !window.VideoEncoder) throw new Error("webcodecs");
   const [bw, bh] = SIZES[S.fmt], k = short / Math.min(bw, bh), W = Math.round(bw * k / 2) * 2, H = Math.round(bh * k / 2) * 2, T = total();
   const br = Math.round(W * H * fps * .13);
   if (!await M.canEncodeVideo("avc", { width: W, height: H, bitrate: br })) throw new Error("h264");
   await Promise.all(S.items.filter(i => i.k === "text").map(i => document.fonts.load(`${FONTS[i.font]} 40px "${i.font}"`, i.text).catch(() => {})));
   for (const b of [S.bg, ...S.clips.map(c => c.bg)]) if (b?.k === "img") await image(bgUrl(b)).ready;
-  for (const i of S.items) if (i.k === "img") await image(media.get(i.m)?.url || i.url).ready;
+  for (const i of S.items) if (i.k === "img" && !isVid(i)) await image(media.get(i.m)?.url || i.url).ready; else if (STKF[i.s]) await image(stkUri(i.s, i.c1)).ready;
+  document.fonts.load('800 40px "Nunito"').catch(() => {});
+  const oldMode = Seg.mode; Seg.mode = best ? "export" : "fast"; if (best && [...S.clips, ...S.items].some(c => c.rm === "auto")) { say("Preparando el recorte fino…"); await Seg.loadFine(); }
   if (S.audio.some(a => a.duck)) for (const c of S.clips) await analyse(media.get(c.m));
   const sound = await mixAudio(T, say);
   const out = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: "in-memory" }), target: new M.BufferTarget() });
@@ -297,10 +313,10 @@ async function exportVideo(short, fps, say, stop) {
       const f = async st => { await seekTo(v, st); return { img: v, w: v.videoWidth, h: v.videoHeight }; }; f.end = () => { v.removeAttribute("src"); v.load(); }; return f;
     }
   };
-  const active = (o, t) => t >= o.t0 && (t < o.t1 || o === L[L.length - 1]);
+  const active = (o, t) => t >= o.t0 && (t < o.t1 || o === L[L.length - 1]), OV = S.items.filter(isVid).map(i => ({ c: overClip(i), t0: i.t0, t1: i.t1 })), who = id => L.find(o => o.c.id === id) || OV.find(o => o.c.id === id);
   const open = async o => {
     const m = media.get(o.c.m); if (m.kind === "image") { const im = image(m.url); await im.ready; return async () => ({ img: im, w: im.naturalWidth, h: im.naturalHeight }); }
-    const ts = []; for (let i = 0; i < N; i++) { const t = i / fps; if (active(o, t)) ts.push(clamp(o.c.a + (t - o.t0) * o.c.speed, o.c.a, o.c.b)); }
+    const ts = []; for (let i = 0; i < N; i++) { const t = i / fps; if (active(o, t)) ts.push(clamp(o.c.a + (t - o.t0) * o.c.speed, o.c.a, o.c.b - (o.i == null ? .03 : 0))); }
     return reader(m, ts);
   };
   const bgr = new Map(), oldGet = bgGet;                               // fondos en video, repetidos hasta que termine la toma
@@ -314,14 +330,14 @@ async function exportVideo(short, fps, say, stop) {
     for (let i = 0; i < N; i++) {
       if (stop()) throw new Error("cancel");
       const t = i / fps;
-      await drawAt(g, W, H, t, async (c, st) => { if (!rd.has(c.id)) rd.set(c.id, await open(L.find(o => o.c.id === c.id))); return rd.get(c.id)(st); });
+      await drawAt(g, W, H, t, async (c, st) => { if (!rd.has(c.id)) rd.set(c.id, await open(who(c.id))); return rd.get(c.id)(st); });
       await vs.add(t, 1 / fps);
-      for (const [id, f] of rd) if (L.find(o => o.c.id === id).t1 < t - .1) { f.end?.(); rd.delete(id); }
+      for (const [id, f] of rd) if (who(id).t1 < t - .1) { f.end?.(); rd.delete(id); }
       if (performance.now() - y > 100) { y = performance.now(); const el = (y - t0) / 1000, lf = el / (i + 1) * (N - i - 1); say(`Uniendo cuadros: ${Math.round((i + 1) / N * 100)} %` + (el > 3 ? `, faltan unos ${lf > 90 ? Math.round(lf / 60) + " min" : Math.ceil(lf) + " s"}` : ""), (i + 1) / N); await new Promise(r => setTimeout(r)); }
     }
     vs.close(); if (as) { await as.add(sound); as.close(); }
     await out.finalize();
-  } catch (e) { try { await out.cancel(); } catch {} throw e; } finally { bgGet = oldGet; for (const f of rd.values()) f.end?.(); for (const e of bgr.values()) e.f.end?.(); }
+  } catch (e) { try { await out.cancel(); } catch {} throw e; } finally { bgGet = oldGet; Seg.mode = oldMode; for (const f of rd.values()) f.end?.(); for (const e of bgr.values()) e.f.end?.(); }
   return { blob: new Blob([out.target.buffer], { type: "video/mp4" }), codec, W, H };
 }
 function seekTo(v, t) {

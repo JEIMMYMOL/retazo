@@ -18,7 +18,7 @@ function go(d) { if (!hist[hp + d]) return; hp += d; S = JSON.parse(hist[hp]); s
 function refresh() {
   T = clamp(T, 0, total()); if (!clipSel() && !itemSel() && !audSel()) sel = null;
   $("undo").disabled = hp < 1; $("redo").disabled = hp >= hist.length - 1; $("fmt").value = S.fmt; $("export").disabled = !total();
-  $("drop").hidden = S.clips.length + S.items.length > 0; sizeCanvas(); timeline(); panel(); redraw();
+  const none = !(S.clips.length + S.items.length + S.audio.length); $("drop").hidden = S.clips.length + S.items.length > 0; document.body.classList.toggle("empty", none && tab === "media"); sizeCanvas(); timeline(); panel(); redraw();
 }
 
 /* ---------- Medios ---------- */
@@ -27,12 +27,13 @@ async function addFiles(files, onto, look) {
     const ext = f.name.split(".").pop().toLowerCase();
     const kind = f.type.startsWith("video") || ["mov", "mp4", "webm", "m4v"].includes(ext) && !f.type.startsWith("audio") ? "video" : f.type.startsWith("audio") || ["mp3", "wav", "m4a", "ogg", "opus"].includes(ext) ? "audio" : f.type.startsWith("image") ? "image" : null;
     if (!kind) { toast(`No reconozco "${f.name}".`); continue; }
-    if ((onto === "bg" || onto === "recbg") && kind === "audio") { toast("Para el fondo elige una imagen o un video."); continue; }
+    if (["bg", "recbg", "img"].includes(onto) && kind === "audio") { toast("Aquí elige una imagen o un video."); continue; }
     const m = { id: uid(), name: f.name, kind, file: f, bg: onto === "bg" || onto === "recbg" }; toast(`Abriendo ${f.name}…`, 0);
     try { await prep(m); } catch { toast(`Este navegador no puede abrir "${f.name}". Prueba en Chrome o conviértelo a MP4.`, 7000); continue; }
     media.set(m.id, m); if (!await idb("media", s => s.put({ id: m.id, name: m.name, kind, file: f, bg: m.bg }))) m.unsaved = true;
     if (onto === "bg") setBg(bgOf(m.id)); else if (onto === "recbg") recBg(bgOf(m.id));
-    else if (onto === "img" && kind === "image") addImg({ m: m.id });
+    else if (onto === "swap") swapTo(m);
+    else if (onto === "img") addImg({ m: m.id, n: m.name, x: .5, y: .5, size: .55, shp: "round", ...(kind === "video" ? { t0: Math.min(T, Math.max(0, total() - .5)), t1: Math.min(total() || m.dur, Math.min(T, Math.max(0, total() - .5)) + m.dur), vol: 0 } : {}) });
     else if (kind === "audio") { const a = { id: uid(), m: m.id, t0: 0, a: 0, b: m.dur, vol: .5, duck: true, fade: true }; S.audio.push(a); sel = a.id; tab = "music"; for (const c of S.clips) analyse(media.get(c.m)); }
     else { const c = Object.assign(newClip(m), structuredClone(look || {})); if (kind === "video" || kind === "image") { S.clips.push(c); sel = c.id; tab = "cut"; } }
     $("msg").hidden = true; commit(); analyse(m).then(() => { timeline(); if (tab === "cut") panel(); });
@@ -56,7 +57,7 @@ $("file").onchange = e => addFiles([...e.target.files], pickTo);
 const pool = []; let ac;                         // pocos <video>, reutilizados: los celulares limitan cuántos se abren
 function player(c, make = true) {
   let p = pool.find(p => p.clip === c.id && p.m === c.m); if (p || !make) { if (p) p.used = performance.now(); return p; }
-  p = pool.length < 4 ? null : pool.filter(p => !p.lock).sort((a, b) => (b.m === c.m) - (a.m === c.m) || a.used - b.used)[0];
+  p = pool.length < 6 ? null : pool.filter(p => !p.lock).sort((a, b) => (b.m === c.m) - (a.m === c.m) || a.used - b.used)[0];
   if (!p) { const v = document.createElement("video"); v.playsInline = true; v.preload = "auto"; p = { v }; pool.push(p); }
   if (p.m !== c.m) { p.v.src = media.get(c.m).url; p.m = c.m; } else p.v.pause();
   p.clip = c.id; p.used = performance.now(); p.v.preservesPitch = true; gain(p); return p;
@@ -78,7 +79,7 @@ async function frameOf(c, st) {
     if (v.readyState < 1) await new Promise(r => { v.addEventListener("loadedmetadata", r, { once: true }); setTimeout(r, 3000); });
     if (playing) {
       if (v.playbackRate !== c.speed) v.playbackRate = c.speed;
-      if (p.g) p.g.gain.value = c.vol; else v.volume = Math.min(1, c.vol);
+      const cv0 = vkey(c) && m.vb?.[vkey(c)] ? 0 : c.vol; if (p.g) p.g.gain.value = cv0; else v.volume = Math.min(1, cv0);
       if (v.paused) { if (Math.abs(v.currentTime - st) > .06) v.currentTime = st; v.play().catch(() => {}); } else if (Math.abs(v.currentTime - st) > .25) v.currentTime = st;
     } else { v.pause(); await seekTo(v, st); }
     if (v.readyState < 2) await new Promise(r => { v.addEventListener("loadeddata", r, { once: true }); setTimeout(r, playing ? 60 : 1500); });
@@ -89,15 +90,16 @@ const back = document.createElement("canvas");
 let busy = false, dirty = false;
 async function redraw() {
   if (exporting || $("rec").open) return; if (busy) { dirty = true; return; } busy = true;
-  try { do { dirty = false; back.width = cv.width; back.height = cv.height; await drawAt(back.getContext("2d"), cv.width, cv.height, T, frameOf); ctx.drawImage(back, 0, 0); marks(); } while (dirty && !playing); } catch (e) { console.error(e); } finally { busy = false; }
+  try { do { dirty = false; Seg.mode = playing ? "live" : "still"; back.width = cv.width; back.height = cv.height; await drawAt(back.getContext("2d"), cv.width, cv.height, T, frameOf); ctx.drawImage(back, 0, 0); marks(); } while (dirty && !playing); } catch (e) { console.error(e); } finally { busy = false; }
 }
 window.redraw = redraw;
 window.segError = () => { if (!segError.said) { segError.said = 1; toast("No se pudo cargar el recorte automático en este navegador. Prueba con pantalla verde o abre Retazo en Chrome.", 8000); } };
+const grip = b => { const i = itemSel(); if (!i || i.full) return null; const a = i.k === "text" ? 0 : (i.rot || 0) * Math.PI / 180, x = b[2] / 2, y = b[3] / 2; return [clamp(b[0] + x + x * Math.cos(a) - y * Math.sin(a), 14, cv.width - 14), clamp(b[1] + y + x * Math.sin(a) + y * Math.cos(a), 14, cv.height - 14)]; };
 let guides = false;
 function marks() {
   const W = cv.width, H = cv.height;
-  if (guides) { ctx.save(); ctx.fillStyle = "#f2402f38"; if (S.fmt === "9:16") { ctx.fillRect(0, 0, W, H * .08); ctx.fillRect(0, H * .8, W, H * .2); ctx.fillRect(W * .86, H * .4, W * .14, H * .4); } ctx.restore(); }
-  const b = !playing && sel && boxes.get(sel); if (b) { ctx.save(); ctx.strokeStyle = "#ffd21f"; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.strokeRect(...b); ctx.restore(); }
+  if (guides) { ctx.save(); ctx.fillStyle = "#d8588c40"; if (S.fmt === "9:16") { ctx.fillRect(0, 0, W, H * .08); ctx.fillRect(0, H * .8, W, H * .2); ctx.fillRect(W * .86, H * .4, W * .14, H * .4); } ctx.restore(); }
+  const b = !playing && sel && boxes.get(sel); if (b) { ctx.save(); ctx.strokeStyle = "#d8588c"; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.strokeRect(...b); const h = grip(b); if (h) { ctx.setLineDash([]); ctx.fillStyle = "#f6b3cb"; ctx.strokeStyle = "#3d2e52"; ctx.beginPath(); ctx.arc(...h, 13, 0, 7); ctx.fill(); ctx.stroke(); } ctx.restore(); }
 }
 function sizeCanvas() {
   const [w, h] = SIZES[S.fmt], k = 540 / Math.min(w, h); if (cv.width !== w * k || cv.height !== h * k) { cv.width = w * k; cv.height = h * k; }
@@ -107,12 +109,13 @@ let last = 0;
 function tick(now) {
   if (!playing) return; const L = layout(), dt = Math.min(.2, (now - last) / 1000); last = now; T += dt;
   if (T >= total() || stopAt && T >= stopAt) { T = Math.min(T, total()); stop(); return; }
-  for (const p of pool) { const o = L.find(o => o.c.id === p.clip); if (!o || T < o.t0 - .001 || T >= o.t1) p.v.pause(); }
+  for (const p of pool) { const o = L.find(o => o.c.id === p.clip) || S.items.find(i => i.id === p.clip); if (!o || T < o.t0 - .001 || T >= o.t1) p.v.pause(); }
   const nx = L.find(o => o.t0 > T); if (nx && nx.t0 - T < 1.5 && media.get(nx.c.m)?.kind === "video" && !player(nx.c, false)) { const p = player(nx.c); p.v.currentTime = nx.c.a; }
   const vo = S.audio.some(a => a.duck) && voiceAt(T, L);
-  for (const a of sounds()) { let e = tunes.get(a.id); if (e && e.m !== a.m) { e.pause(); e = null; } if (!e) { e = new Audio(media.get(a.m).url); e.d = 1; e.m = a.m; tunes.set(a.id, e); }
-    e.d += ((a.duck && vo ? .28 : 1) - e.d) * .12; const g = audioGain(a, T), st = a.a + T - a.t0; e.volume = clamp(g * e.d, 0, 1);
-    if (T >= a.t0 && T < a.t0 + a.b - a.a) { if (e.paused && (e.ended || a.b - a.a < 3) && e.currentTime > st - .05 && e.currentTime > .01) continue; if (e.paused) { e.currentTime = st; e.play().catch(() => {}); } else if (Math.abs(e.currentTime - st) > .3 && a.b > 3) e.currentTime = st; } else e.pause(); }
+  const vv = voices(T, L); for (const [id, e] of tunes) if (id[0] === "v" && !vv.some(a => a.id === id)) e.pause();
+  for (const a of [...sounds(), ...vv]) { let e = tunes.get(a.id); if (e && e.m !== a.m) { e.pause(); e = null; } if (!e) { e = new Audio(a.url || media.get(a.m).url); e.d = 1; e.m = a.m; tunes.set(a.id, e); }
+    e.d += ((a.duck && vo ? .28 : 1) - e.d) * .12; const g = audioGain(a, T), st = a.a + (T - a.t0) * (a.rate || 1); if (a.rate) e.playbackRate = a.rate; e.volume = clamp(g * e.d, 0, 1);
+    if (T >= a.t0 && T < a.t0 + a.b - a.a) { if (!a.rate && e.paused && (e.ended || a.b - a.a < 3) && e.currentTime > st - .05 && e.currentTime > .01) continue; if (e.paused) { e.currentTime = st; e.play().catch(() => {}); } else if (Math.abs(e.currentTime - st) > .3 && a.b > 3) e.currentTime = st; } else e.pause(); }
   redraw(); headAt(true); requestAnimationFrame(tick);
 }
 const ICON = { p: '<svg class="i"><path fill="currentColor" d="M6 4v12l10-6z"/></svg>', s: '<svg class="i"><path stroke-width="4" d="M7 5v10M13 5v10"/></svg>' };
@@ -125,6 +128,12 @@ const seek = t => { if (playing) stop(); T = clamp(t, 0, total()); headAt(); red
 /* Arrastrar sobre la imagen: mueve el texto, el logo o la toma */
 cv.onpointerdown = e => {
   if (playing) stop(); const r = cv.getBoundingClientRect(), X = (e.clientX - r.left) / r.width * cv.width, Y = (e.clientY - r.top) / r.height * cv.height;
+  const sb = sel && boxes.get(sel), gp = sb && grip(sb);
+  if (gp && Math.hypot(X - gp[0], Y - gp[1]) < 30) {                // esquina rosa: tamaño y giro
+    const i = itemSel(), cx = i.x * cv.width, cy = i.y * cv.height, d0 = Math.hypot(gp[0] - cx, gp[1] - cy), a0 = Math.atan2(gp[1] - cy, gp[0] - cx), s0 = i.size, r0 = i.rot || 0, tx = i.k === "text"; cv.setPointerCapture(e.pointerId);
+    cv.onpointermove = q => { const x = (q.clientX - r.left) / r.width * cv.width - cx, y = (q.clientY - r.top) / r.height * cv.height - cy, z = s0 * Math.hypot(x, y) / d0; const v = tx ? clamp(z, 28, 220) : clamp(z, .05, 1.6); for (const o of i.sub ? S.items.filter(o => o.sub) : [i]) o.size = v; if (!tx) { let a = r0 + (Math.atan2(y, x) - a0) * 180 / Math.PI; a = ((a + 540) % 360) - 180; i.rot = Math.abs(a) < 5 ? 0 : Math.round(a); } redraw(); };
+    cv.onpointerup = cv.onpointercancel = () => { cv.onpointermove = cv.onpointerup = cv.onpointercancel = null; commit(); }; return;
+  }
   const hit = [...boxes].reverse().find(([, b]) => X >= b[0] && X <= b[0] + b[2] && Y >= b[1] && Y <= b[1] + b[3]);
   const o = hit ? S.items.find(i => i.id === hit[0]) : layout().find(o => T >= o.t0 && T <= o.t1)?.c; if (!o) return;
   select(o.id); const x0 = o.x, y0 = o.y; let mv = false; cv.setPointerCapture(e.pointerId);
@@ -142,17 +151,17 @@ function timeline() {
     for (let i = 0; i < n; i++) s += `<img alt="" src="${m.thumbs[clamp(Math.floor((o.c.a + (i + .5) / n * (o.c.b - o.c.a)) / m.dur * m.thumbs.length), 0, m.thumbs.length - 1)]}">`;
     return box(o.c.id, "v", o.t0 * pps, w, s + (m.rms?.length ? "<canvas></canvas>" : "")); }).join("") + L.slice(0, -1).filter(o => o.ov || (o.t1 - o.t0) * pps > 34).map(o => `<button class="x${o.ov ? " on" : ""}" data-un="${o.c.id}" title="Transición" aria-label="Transición después de la toma ${o.i + 1}" style="left:${12 + (o.t1 - o.ov / 2) * pps}px"></button>`).join("") + "</div>";
   const lanes = (arr, a, b, f) => { const rows = []; for (const o of [...arr].sort((p, q) => a(p) - a(q))) { let r = rows.find(r => r.end <= a(o) + .001); if (!r) rows.push(r = { end: 0, h: "" }); r.end = b(o); r.h += f(o); } return rows.map(r => `<div class="lane">${r.h}</div>`).join(""); };
-  h += lanes(S.items, i => i.t0, i => i.t1, i => box(i.id, i.k === "text" ? "t" : "g", i.t0 * pps, (i.t1 - i.t0) * pps, esc(i.k === "text" ? i.text : i.n || "Imagen")));
+  h += lanes(S.items, i => i.t0, i => i.t1, i => box(i.id, i.k === "text" ? "t" : "g", i.t0 * pps, (i.t1 - i.t0) * pps, esc(i.k === "text" ? i.text : i.k === "stk" ? i.text || STKF[i.s][0] : i.n || "Imagen")));
   h += lanes(S.audio, a => a.t0, a => a.t0 + a.b - a.a, a => box(a.id, "a", a.t0 * pps, (a.b - a.a) * pps, esc(media.get(a.m)?.name || "Música")));
   $("lanes").innerHTML = h;
-  for (const e of document.querySelectorAll(".b.v canvas")) { const c = S.clips.find(c => c.id === e.parentNode.dataset.id), r = media.get(c.m).rms, w = e.width = Math.min(1500, Math.max(8, e.clientWidth)), g = e.getContext("2d"); e.height = 24; g.fillStyle = "#fff"; let mx = .02; for (const v of r) if (v > mx) mx = v;
+  for (const e of document.querySelectorAll(".b.v canvas")) { const c = S.clips.find(c => c.id === e.parentNode.dataset.id), r = media.get(c.m).rms, w = e.width = Math.min(1500, Math.max(8, e.clientWidth)), g = e.getContext("2d"); e.height = 24; g.fillStyle = "#6f86b8"; let mx = .02; for (const v of r) if (v > mx) mx = v;
     for (let x = 0; x < w; x += 3) { const q = r[Math.floor((c.a + x / w * (c.b - c.a)) / STEP)] || 0, y = Math.max(1, q / mx * 22); g.fillRect(x, 24 - y, 2, y); } }
-  const R = $("ruler"), dpr = Math.min(2, devicePixelRatio || 1), rw = Math.min(W, 15000 / dpr); R.width = rw * dpr; R.height = 30 * dpr; R.style.width = rw + "px"; R.style.height = "30px"; const g = R.getContext("2d"); g.scale(dpr, dpr); g.fillStyle = g.strokeStyle = "#1b1a1a"; g.font = "600 13px Figtree,sans-serif";
+  const R = $("ruler"), dpr = Math.min(2, devicePixelRatio || 1), rw = Math.min(W, 15000 / dpr); R.width = rw * dpr; R.height = 30 * dpr; R.style.width = rw + "px"; R.style.height = "30px"; const g = R.getContext("2d"); g.scale(dpr, dpr); g.fillStyle = g.strokeStyle = "#3d2e52"; g.font = "600 13px Figtree,sans-serif";
   const st = [1, 2, 5, 10, 30, 60].find(s => s * pps > 50) || 120;
   for (let i = 0; i * st / 5 * pps < rw; i++) { const x = 12.5 + i * st / 5 * pps, big = i % 5 === 0; g.fillRect(x, 30 - (big ? 15 : 7), 1, 15); if (big) g.fillText(st >= 60 || i * st / 5 >= 60 ? `${Math.floor(i * st / 300)}:${String(i * st / 5 % 60).padStart(2, "0")}` : i * st / 5 + "", x + 4, 14); }
-  headAt(); const c = clipSel(), i = c ? S.clips.indexOf(c) : -1; $("mvl").disabled = i < 1; $("mvr").disabled = i < 0 || i === S.clips.length - 1; $("del").disabled = $("dup").disabled = !sel; $("split").disabled = !total();
+  headAt(); const c = clipSel(), i = c ? S.clips.indexOf(c) : -1; $("mvl").disabled = i < 1; $("mvr").disabled = i < 0 || i === S.clips.length - 1; $("del").disabled = $("dup").disabled = !sel; $("split").disabled = !total(); $("swp").disabled = !sel;
 }
-function select(id, show = true) { sel = id; if (show && tab === "fx" && !audSel()) fxSeg = itemSel()?.k === "text" ? "title" : clipSel() && fxSeg !== "clip" ? "trans" : fxSeg; else if (show) tab = itemSel() ? (itemSel().k === "img" ? "img" : "text") : audSel() ? "music" : clipSel() ? (["bg", "cut"].includes(tab) ? tab : "cut") : tab; document.querySelectorAll(".b").forEach(b => b.classList.toggle("sel", b.dataset.id === id)); timeline(); panel(); redraw(); }
+function select(id, show = true) { sel = id; if (show && tab === "fx" && !audSel() && !["img", "stk"].includes(itemSel()?.k)) fxSeg = itemSel()?.k === "text" ? "title" : clipSel() && fxSeg !== "clip" ? "trans" : fxSeg; else if (show) tab = itemSel() ? itemSel().k : audSel() ? "music" : clipSel() ? (["bg", "cut"].includes(tab) ? tab : "cut") : tab; document.querySelectorAll(".b").forEach(b => b.classList.toggle("sel", b.dataset.id === id)); timeline(); panel(); redraw(); }
 $("ruler").onpointerdown = e => { const R = $("ruler"); R.setPointerCapture(e.pointerId); const f = q => seek((q.clientX - $("tl").getBoundingClientRect().left - 12) / pps); f(e); R.onpointermove = f; R.onpointerup = R.onpointercancel = () => R.onpointermove = null; };
 $("lanes").onpointerdown = e => {
   const un = e.target.closest("[data-un]"); if (un) { tab = "fx"; fxSeg = "trans"; select(un.dataset.un, false); return; }
@@ -164,7 +173,7 @@ $("lanes").onpointerdown = e => {
     const d = (q.clientX - X) / pps; if (!mv && Math.abs(q.clientX - X) < 4) return; mv = true; S = JSON.parse(start); const c = clipSel(), o = itemSel(), a = audSel();
     const snap = t => { for (const s of [T, 0, ...L0.flatMap(l => [l.t0, l.t1])]) if (Math.abs(s - t) * pps < 7) return s; return t; };
     if (c) { const m = media.get(c.m), max = m.kind === "image" ? 60 : m.dur; if (edge === "l") c.a = clamp(c.a + d * c.speed, 0, c.b - .1); else if (edge === "r") c.b = clamp(c.b + d * c.speed, c.a + .1, max); else { const n = document.querySelector(`.b[data-id="${id}"]`); n.classList.add("drag"); n.style.transform = `translateX(${q.clientX - X}px)`; return; } }
-    if (o) { if (edge === "l") o.t0 = clamp(snap(o.t0 + d), 0, o.t1 - .1); else if (edge === "r") o.t1 = Math.max(o.t0 + .1, snap(o.t1 + d)); else { const w = o.t1 - o.t0; o.t0 = Math.max(0, snap(o.t0 + d)); o.t1 = o.t0 + w; } }
+    if (o) { if (edge === "l") { const t = clamp(snap(o.t0 + d), isVid(o) ? Math.max(0, o.t0 - (o.off || 0)) : 0, o.t1 - .1); if (isVid(o)) o.off = (o.off || 0) + t - o.t0; o.t0 = t; } else if (edge === "r") o.t1 = Math.max(o.t0 + .1, snap(o.t1 + d)); else { const w = o.t1 - o.t0; o.t0 = Math.max(0, snap(o.t0 + d)); o.t1 = o.t0 + w; } }
     if (a) { if (edge === "l") { const k = clamp(d, -Math.min(a.a, a.t0), a.b - a.a - .2); a.a += k; a.t0 += k; } else if (edge === "r") a.b = clamp(a.b + d, a.a + .2, media.get(a.m).dur); else a.t0 = Math.max(0, snap(a.t0 + d)); }
     timeline(); redraw();
   };
@@ -174,8 +183,8 @@ $("lanes").onpointerdown = e => {
 };
 function split() {
   const a = audSel(); if (a) { const k = T - a.t0; if (k > .1 && k < a.b - a.a - .1) { const n = { ...a, id: uid(), t0: T, a: a.a + k }; a.b = a.a + k; S.audio.push(n); return commit(); } }
-  const i = itemSel(); if (i && T > i.t0 + .1 && T < i.t1 - .1) { S.items.push({ ...i, id: uid(), t0: T, snd: "" }); i.t1 = T; return commit(); }
-  const o = layout().find(o => T > o.t0 + .05 && T < o.t1 - .05); if (!o) return toast("Pon el hilo rojo en medio de una toma para cortarla.");
+  const i = itemSel(); if (i && T > i.t0 + .1 && T < i.t1 - .1) { S.items.push({ ...i, id: uid(), t0: T, snd: "", ...(isVid(i) ? { off: (i.off || 0) + T - i.t0 } : {}) }); i.t1 = T; return commit(); }
+  const o = layout().find(o => T > o.t0 + .05 && T < o.t1 - .05); if (!o) return toast("Pon el hilo rosa en medio de una toma para cortarla.");
   const k = o.c.a + (T - o.t0) * o.c.speed, n = { ...structuredClone(o.c), id: uid(), a: k }; o.c.b = k; o.c.tr = "none"; o.c.trs = ""; S.clips.splice(o.i + 1, 0, n); sel = n.id; commit();
 }
 function del() { for (const k of ["clips", "items", "audio"]) S[k] = S[k].filter(x => x.id !== sel); sel = null; commit(); }
@@ -183,9 +192,20 @@ function dup() { const c = clipSel(), i = itemSel(), a = audSel(); let n; if (c)
 function shift(d) { const c = clipSel(), i = S.clips.indexOf(c); if (i < 0 || !S.clips[i + d]) return; S.clips.splice(i, 1); S.clips.splice(i + d, 0, c); commit(); }
 
 /* ---------- Paneles ---------- */
-const TABS = { media: ["Tomas", "M3 5h14v10H3zM8 8l4 2-4 2z"], cut: ["Ajustes", "M4 6h12M4 14h12M8 4v4M13 12v4"], bg: ["Fondos", "M3 4h14v12H3zM3 13l4-4 4 4 2-2 4 4"], text: ["Textos", "M4 5h12M10 5v11"], fx: ["Efectos", "M4 16 13 7M11 5l4 4M5 3v4M3 5h4M15 13v4M13 15h4"], img: ["Logo", "M10 3l2 4.500 5 .5-4 3.300 1.200 4.700-4.200-2.500-4.200 2.500L7 11.300 3 8l5-.5z"], music: ["Música", "M8 14V4l8-1v10M8 14a2 2 0 1 1-2-2h2M16 13a2 2 0 1 1-2-2h2"] };
-$("tabs").innerHTML = Object.entries(TABS).map(([k, [n, d]]) => `<button data-tab="${k}"><svg class="i"><path d="${d}"/></svg>${n}</button>`).join("");
-$("tabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) { tab = b.dataset.tab; panel(true); } };
+const chips = (k, v, o) => `<div class="ch" role="group">${Object.entries(o).map(([a, n]) => `<button data-set="${k}" data-val="${a}" aria-pressed="${a === (v || "none")}">${n}</button>`).join("")}</div>`;
+const sndPick = i => `<label><span>Sonido al aparecer</span><select id="s-snd" data-snd="snd"><option value="">Sin sonido</option>${Object.entries(SND).map(([a, n]) => `<option value="${a}" ${a === i.snd ? "selected" : ""}>${n}</option>`).join("")}</select></label>${i.snd ? rng("sv", "Volumen del sonido", i.sv ?? .7, 0, 1, .02, "%") : ""}`;
+const layerUi = i => `<h2>Cómo entra</h2>${chips("an", i.an, LAN)}<h2>Mientras está</h2>${chips("lp", i.lp, LLP)}${sndPick(i)}<div class="row"><button data-do="seeT">Ver el efecto</button><button data-do="whole">Durante todo el video</button></div><div class="row"><button data-do="front">Traer al frente</button><button data-do="behind">Enviar atrás</button></div>`;
+const TABS = { media: ["Tomas", "M3 5h14v10H3zM8 8l4 2-4 2z"], cut: ["Ajustes", "M4 6h12M4 14h12M8 4v4M13 12v4"], bg: ["Fondos", "M3 4h14v12H3zM3 13l4-4 4 4 2-2 4 4"], text: ["Textos", "M4 5h12M10 5v11"], fx: ["Efectos", "M4 16 13 7M11 5l4 4M5 3v4M3 5h4M15 13v4M13 15h4"], img: ["Capas", "M10 3 3 7l7 4 7-4zM3 11l7 4 7-4"], stk: ["Stickers", "M17 10a7 7 0 1 0-7 7zM10 17c0-4 3-7 7-7M7.500 8v.5M12 8v.5"], music: ["Música", "M8 14V4l8-1v10M8 14a2 2 0 1 1-2-2h2M16 13a2 2 0 1 1-2-2h2"] };
+/* Cuatro pasos en vez de una lista larga: cada uno abre solo sus herramientas. */
+const NAV = { v: ["Videos", ["media"], TABS.media[1]], a: ["Arreglar", ["cut", "bg"], "M4 6h12M4 14h12M8 4v4M13 12v4"], d: ["Decorar", ["text", "stk", "fx", "img"], "M10 16C4 12 3 9 3.400 6.800 4 4 8 3.400 10 6.600 12 3.400 16 4 16.600 6.800 17 9 16 12 10 16z"], m: ["Música", ["music"], TABS.music[1]] };
+const SUBN = { cut: "Mi toma", bg: "Fondo", text: "Textos", stk: "Stickers", fx: "Efectos", img: "Encimar" }, groupOf = t => Object.keys(NAV).find(k => NAV[k][1].includes(t)), lastTab = {};
+const goTab = t => { tab = t; if (document.body.classList.contains("empty") && t !== "media") { document.body.classList.remove("empty"); timeline(); } lastTab[groupOf(t)] = t; panel(true); };
+$("tabs").innerHTML = Object.entries(NAV).map(([k, [n, , d]]) => `<button data-nav="${k}"><svg class="i"><path d="${d}"/></svg>${n}</button>`).join("");
+$("tabs").onclick = e => { const b = e.target.closest("[data-nav]"); if (b) goTab(lastTab[b.dataset.nav] || NAV[b.dataset.nav][1][0]); };
+$("sub").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) goTab(b.dataset.tab); };
+/* "Mi toma" se reparte en secciones cortas a partir de sus títulos. */
+let cutSeg = "Básico"; const CUTS = { "Básico": ["", "Tamaño"], Voz: ["Voz", "Quitar pausas"], Filtros: ["Filtros", "Color"], Belleza: ["Retoque"], "Máscara": ["Máscara"] };
+function cutParts(h) { const P = h.split(/(?=<h2>)/).map(x => [(x.match(/^<h2>(.*?)<\/h2>/) || [, ""])[1], x]), has = k => P.some(([t]) => CUTS[k].includes(t) && t); if (!has(cutSeg)) cutSeg = "Básico"; return `<div class="pill" role="group">${Object.keys(CUTS).filter(has).map(k => `<button data-cs="${k}" aria-pressed="${k === cutSeg}">${k}</button>`).join("")}</div>` + CUTS[cutSeg].map(t => P.filter(x => x[0] === t).map(x => x[1]).join("")).join(""); }
 const rng = (k, l, v, a, b, s, u = "") => `<label><span>${l}<b data-v="${k}">${show(v, u)}</b></span><input type="range" id="r-${k}" data-k="${k}" data-u="${u}" min="${a}" max="${b}" step="${s}" value="${v}"></label>`;
 const show = (v, u) => u === "%" ? Math.round(v * 100) + " %" : u === "x" ? (+v).toFixed(2) + "x" : u === "s" ? (+v).toFixed(1) + " s" : v;
 const opts = (k, v, o) => `<div class="row" role="group">${Object.entries(o).map(([a, n]) => `<button data-set="${k}" data-val="${a}" aria-pressed="${a === String(v)}">${n}</button>`).join("")}</div>`;
@@ -194,7 +214,7 @@ const setScript = v => { script = v; try { localStorage.setItem("retazo-guion", 
 const silences = () => { const L = all ? S.clips : [clipSel()]; let n = 0, s = 0; for (const c of L) { const m = media.get(c.m); if (!m.rms?.length) continue; const p = speech(m, c.a, c.b, sil.gap, sil.sens); if (!p.length) continue; const keep = p.reduce((q, x) => q + x[1] - x[0], 0); if (c.b - c.a - keep > .15) { n += p.length - 1 + (p[0][0] - c.a > .1) + (c.b - p.at(-1)[1] > .1); s += (c.b - c.a - keep) / c.speed; } } return [n, s]; };
 function panel(top) {
   const P = $("panel"), a = document.activeElement; if (!top && a && P.contains(a) && a.matches("textarea,input[type=range],input[type=color]")) return;
-  for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.tab === tab); const y = P.scrollTop; let h = ""; const c = clipSel(), i = itemSel(), au = audSel();
+  const grp = groupOf(tab); lastTab[grp] = tab; for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.nav === grp); const L2 = NAV[grp][1]; $("sub").innerHTML = L2.length > 1 ? L2.map(t => `<button data-tab="${t}" aria-pressed="${t === tab}">${SUBN[t]}</button>`).join("") : ""; const y = P.scrollTop; let h = ""; const c = clipSel(), i = itemSel(), au = audSel();
   if (tab === "media") {
     h = `<div class="row"><button class="go" data-do="add">Subir videos o fotos</button><button class="go" data-do="rec">Grabar con teleprompter</button></div>`;
     const v = [...media.values()].filter(m => m.kind !== "audio");
@@ -202,26 +222,27 @@ function panel(top) {
     h += `<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="guides" ${guides ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--tape)">Ver zonas que tapan TikTok e Instagram</label><p>El proyecto se guarda solo en este navegador.</p><div class="row"><button data-do="new">Empezar un proyecto nuevo</button></div>`;
   }
   if (tab === "cut") {
-    if (!c) h = `<h2>Ajustes de la toma</h2><p>Toca una toma en la línea de tiempo para cambiarle el tamaño, la velocidad, el volumen o el color.</p>`;
+    if (!c) h = `<h2>Toca una toma para arreglarla</h2><p>Está abajo, en la tira de tu video. Aquí te aparecen tamaño, velocidad, voz, filtros, belleza y máscaras.</p>`;
     else { const m = media.get(c.m), vid = m?.kind === "video", ix = S.clips.indexOf(c);
-      h = `<h2>Tamaño</h2>${opts("fit", c.fit, { cover: "Llenar", contain: "Completa", frame: "En marco" })}${rng("scale", "Acercar", c.scale, .3, 3, .01, "x")}<div class="row"><button data-do="flip" aria-pressed="${c.flip}">Voltear espejo</button><button data-do="center">Centrar</button></div>`;
-      if (vid) { h += `${rng("speed", "Velocidad", c.speed, .5, 2, .05, "x")}${rng("vol", "Volumen", c.vol, 0, 2, .05, "%")}`;
+      h = `<div class="row"><button data-do="swap">Sustituir</button>${m?.kind === "video" ? `<button data-do="rev">Revertir</button>` : ""}</div><h2>Tamaño</h2>${opts("fit", c.fit, { cover: "Llenar", contain: "Completa", frame: "En marco" })}${rng("scale", "Acercar", c.scale, .3, 3, .01, "x")}<div class="row"><button data-do="flip" aria-pressed="${c.flip}">Voltear espejo</button><button data-do="center">Centrar</button></div>${vid ? `<button data-do="trk" aria-pressed="${!!c.trk}">Seguimiento de cámara: mantenerme centrada</button>` : ""}<details ${c.crl || c.crt || c.crr || c.crb ? "open" : ""}><summary>Recortar los bordes</summary>${rng("crl", "Izquierda", c.crl || 0, 0, .45, .01, "%")}${rng("crr", "Derecha", c.crr || 0, 0, .45, .01, "%")}${rng("crt", "Arriba", c.crt || 0, 0, .45, .01, "%")}${rng("crb", "Abajo", c.crb || 0, 0, .45, .01, "%")}</details>`;
+      if (vid) { h += `${rng("speed", "Velocidad", c.speed, .5, 2, .05, "x")}${rng("vol", "Volumen", c.vol, 0, 2, .05, "%")}<h2>Voz</h2><div class="row"><button data-do="nz" aria-pressed="${!!c.nz}">Aislar voz</button><button data-do="vx" aria-pressed="${!!c.vx}">Mejorar voz</button></div>`;
         const ready = S.clips.every(c => media.get(c.m).rms || media.get(c.m).kind === "image"), [n, s] = ready ? silences() : [0, 0];
         h += `<h2>Quitar pausas</h2><p>Corta los silencios entre frase y frase.</p>${rng("gap", "Pausa mínima", sil.gap, .2, 1.5, .1, "s")}${rng("sens", "Ruido que cuenta como silencio", sil.sens, .03, .4, .01, "%")}${S.clips.length > 1 ? `<div class="row"><button data-do="all0" aria-pressed="${!all}">Esta toma</button><button data-do="all1" aria-pressed="${all}">Todas</button></div>` : ""}<button class="go" id="silb" data-do="sil" ${n ? "" : "disabled"}>${ready ? n ? `Quitar ${n} pausa${n > 1 ? "s" : ""} (${s.toFixed(1)} s)` : "No hay pausas para quitar" : "Escuchando el audio…"}</button>`; }
-      if (S.clips.length > 1) h += `<button data-seg="trans">Elegir transición y efectos</button>`;
+      h += `<h2>Filtros</h2><div class="ch">${Object.entries(FILT).map(([k, f]) => `<button data-set="fl" data-val="${k}" aria-pressed="${k === (c.fl || "none")}">${f[0]}</button>`).join("")}</div>${FILT[c.fl]?.[1] ? rng("fi", "Intensidad", c.fi ?? .8, 0, 1.2, .02, "%") : ""}`;
+      h += `<h2>Máscara</h2>${chips("mk", c.mk, MK)}${c.mk && c.mk !== "none" ? rng("ms", "Tamaño", c.ms ?? .8, .1, 1.6, .01, "%") + rng("mx", "Izquierda o derecha", c.mx || 0, -.5, .5, .01, "%") + rng("my", "Arriba o abajo", c.my || 0, -.5, .5, .01, "%") + rng("mf", "Borde difuminado", c.mf || 0, 0, 1, .02, "%") + `<button data-do="mi" aria-pressed="${!!c.mi}">Invertir la máscara</button><p>Alrededor se ve el fondo que elijas en Fondos.</p>` : ""}`;
       h += `<h2>Retoque</h2><div class="ch">${Object.keys(LOOKS).map(n => `<button data-look="${n}">${n}</button>`).join("")}</div>${rng("sk", "Piel suave", c.sk || 0, 0, 1, .02, "%")}${rng("lu", "Luz", c.lu || 0, 0, 1, .02, "%")}${rng("sh", "Nitidez", c.sh || 0, 0, 1, .02, "%")}<h2>Color</h2>${rng("br", "Brillo", c.br, -1, 1, .02, "%")}${rng("co", "Contraste", c.co, -1, 1, .02, "%")}${rng("sa", "Saturación", c.sa, -1, 1, .02, "%")}${rng("te", "Calidez", c.te, -1, 1, .02, "%")}<div class="row"><button data-do="color0">Quitar retoque y color</button><button data-do="colorall">Aplicar a todas</button></div>`; }
   }
   if (tab === "bg") {
     const b = bgFor === "one" && c ? clipBg(c) : S.bg, cc = c || S.clips[0];
     if (cc) h += `<h2>Tu video sobre el fondo</h2>${opts("mode", cc.rm !== "none" ? cc.rm : cc.fit === "frame" ? "frame" : "none", { none: "Original", auto: "Recortarme", key: "Pantalla verde", frame: "En marco" })}`;
-    if (cc && cc.rm !== "none") { h += rng("soft", "Suavidad del borde", cc.soft, 0, 1, .02, "%"); if (cc.rm === "key") h += rng("keyT", "Cuánto quitar", cc.keyT, .05, .9, .01, "%") + `<label style="display:flex;gap:10px;align-items:center"><input type="color" id="key" data-k="key" value="${cc.key}">Color de la tela</label>`; }
+    if (cc && cc.rm !== "none") { h += rng("ch", "Cerrar el borde", cc.ch ?? .15, 0, 1, .02, "%") + rng("soft", "Suavidad del borde", cc.soft, 0, 1, .02, "%") + (cc.rm === "auto" ? "<p>Si se ve pared alrededor, súbele a Cerrar el borde. En pausa ves el recorte fino, igual al del video final.</p>" : ""); if (cc.rm === "key") h += rng("keyT", "Cuánto quitar", cc.keyT, .05, .9, .01, "%") + `<label style="display:flex;gap:10px;align-items:center"><input type="color" id="key" data-k="key" value="${cc.key}">Color de la tela</label>`; }
     if (S.clips.length > 1) h += `<div class="row"><button data-do="bgall" aria-pressed="${bgFor === "all"}">Todo el video</button><button data-do="bgone" aria-pressed="${bgFor === "one"}" ${c ? "" : "disabled"}>Solo esta toma</button></div>`;
     const g = l => l.map(x => `<button data-bg="${x.id}" class="${b.v === x.id ? "on" : ""}" title="${x.n}" aria-label="Fondo ${x.n}" style="background-image:url(${x.id}.jpg)"></button>`).join("");
     h += `<h2>Tu Aboga-Hada</h2><div class="grid">${g(BGS.slice(0, 5))}</div><h2>Derecho sin enredos</h2><div class="grid">${g(BGS.slice(5))}</div><h2>Tus imágenes y colores</h2><div class="grid"><button data-do="bgup" style="background-color:var(--up)">Subir foto o video</button><button data-do="blur" class="${b.k === "blur" ? "on" : ""}" style="background-color:var(--denim)">Video borroso</button>${myBgs(b, "bg")}</div><div class="grid c">${COLORS.map(x => `<button data-color="${x}" class="${b.v === x ? "on" : ""}" aria-label="Color ${x}" style="background:${x}"></button>`).join("")}</div>`;
   }
   if (tab === "text") {
     h = `<div class="row"><button class="go" data-do="title">Agregar título</button></div>`;
-    if (i?.k === "text") h += `<label><span>Texto</span><textarea id="txt" rows="2">${esc(i.text)}</textarea></label>${i.sub ? "<p>El estilo se aplica a todos los subtítulos.</p>" : ""}${opts("st", i.st, { plain: "Sombra", line: "Borde", box: "Caja", word: "Palabra activa" })}<label><span>Letra</span><select id="font">${Object.keys(FONTS).map(f => `<option ${f === i.font ? "selected" : ""}>${f}</option>`).join("")}</select></label>${rng("size", "Tamaño", i.size, 28, 220, 2)}<div class="row"><label>Letra<input type="color" id="c1" data-k="c1" value="${i.c1}"></label><label>${i.st === "word" ? "Palabra activa" : i.st === "line" ? "Borde" : i.st === "box" ? "Caja" : "Color del efecto"}<input type="color" id="c2" data-k="c2" value="${i.c2}"></label></div><button data-seg="title">Elegir efecto y sonido</button>`;
+    if (i?.k === "text") h += `<label><span>Texto</span><textarea id="txt" rows="2">${esc(i.text)}</textarea></label>${i.sub ? "<p>El estilo se aplica a todos los subtítulos.</p>" : ""}<h2>Estilos listos</h2><div class="lts">${Object.keys(LOOKT).map(n => `<button data-lt0="${n}" title="${n}" aria-label="Estilo ${n}"><canvas data-lt="${n}" width="176" height="96"></canvas></button>`).join("")}</div>${opts("st", i.st, { plain: "Sombra", line: "Borde", box: "Caja", word: "Palabra activa", strip: "Cinta", ext: "Relieve", dbl: "Doble borde", grad: "Degradado", hollow: "Hueco" })}<label><span>Letra</span><select id="font">${Object.keys(FONTS).map(f => `<option ${f === i.font ? "selected" : ""}>${f}</option>`).join("")}</select></label>${rng("size", "Tamaño", i.size, 28, 220, 2)}<div class="row"><label>Letra<input type="color" id="c1" data-k="c1" value="${i.c1}"></label><label>${i.st === "word" ? "Palabra activa" : i.st === "line" ? "Borde" : ["box", "strip"].includes(i.st) ? "Caja" : i.st === "grad" ? "Segundo color" : i.st === "ext" ? "Relieve" : "Color del efecto"}<input type="color" id="c2" data-k="c2" value="${i.c2}"></label></div><button data-seg="title">Elegir efecto y sonido</button>`;
     h += `<h2>Subtítulos desde tu guion</h2><p>Pega lo que dices en el video. Se reparte sobre los tramos donde hablas; después ajustas lo que haga falta.</p><textarea id="script" rows="4" placeholder="Pega aquí tu guion">${esc(script)}</textarea>${rng("per", "Palabras por subtítulo", perLine, 1, 8, 1)}<div class="row"><button data-do="subs" ${S.clips.length ? "" : "disabled"}>Crear subtítulos</button>${S.items.some(i => i.sub) ? '<button data-do="subs0">Borrar subtítulos</button>' : ""}</div>`;
   }
   if (tab === "fx") {
@@ -233,27 +254,40 @@ function panel(top) {
       if (n < 1) h += `<p>Las transiciones van entre dos tomas. Sube otra o corta la que tienes.</p>`;
       else { h += `<div class="ch">${S.clips.slice(0, -1).map((q, k) => `<button data-uni="${q.id}" aria-pressed="${k === ix}">${k + 1} a ${k + 2}</button>`).join("")}</div>`;
         h += ix >= 0 && ix < n ? `${ch("tr", c.tr, TR)}${c.tr !== "none" ? rng("trd", "Duración", c.trd, .1, 1.5, .1, "s") : ""}${sn("trs", c.trs, "trv", c.trv)}<div class="row"><button data-do="seeU">Ver la transición</button><button data-do="trall">Usar en todas</button></div>` : `<p>Elige arriba la unión que quieres cambiar.</p>`; h += `<button data-do="alt">Disimular saltos con zoom alterno</button>`; } }
-    if (fxSeg === "sound") h += `<p>Toca un nombre para oírlo. Con + lo pones donde está el hilo rojo.</p><div class="sn">${Object.entries(SND).map(([a, n]) => `<div class="med"><button data-hear="${a}">${n}</button><button class="ic" data-addsnd="${a}" aria-label="Poner ${n}">+</button></div>`).join("")}</div>`;
-    if (fxSeg === "clip") h += c ? `${ch("fx", c.fx, CFX)}<div class="row"><button data-do="seeC">Ver el efecto</button><button data-do="fxall">Usar en todas las tomas</button></div>` : `<p>Toca una toma en la línea de tiempo para ponerle un efecto.</p>`;
+    if (fxSeg === "sound") h += `<p>Toca un nombre para oírlo. Con + lo pones donde está el hilo rosa.</p><div class="sn">${Object.entries(SND).map(([a, n]) => `<div class="med"><button data-hear="${a}">${n}</button><button class="ic" data-addsnd="${a}" aria-label="Poner ${n}">+</button></div>`).join("")}</div>`;
+    if (fxSeg === "clip") h += c ? `<h2>Animación de entrada</h2>${chips("ani", c.ani, CAN)}<h2>Animación de salida</h2>${chips("ano", c.ano, CAN)}${rng("ad", "Duración", c.ad ?? .5, .1, 2, .1, "s")}<h2>Efecto</h2>${ch("fx", c.fx, CFX)}<div class="row"><button data-do="seeC">Ver el efecto</button><button data-do="fxall">Usar en todas las tomas</button></div>` : `<p>Toca una toma en la línea de tiempo para ponerle un efecto.</p>`;
   }
   if (tab === "img") {
-    h = `<div class="row"><button class="go" data-do="imgup">Subir logo o imagen</button><button data-do="logo">Logo Derecho sin enredos</button></div>`;
-    if (i?.k === "img") h += `${rng("size", "Tamaño", i.size, .05, 1.2, .01, "%")}<div class="row"><button data-do="plate" aria-pressed="${!!i.plate}">Tarjeta clara detrás</button><button data-do="whole">Durante todo el video</button></div>${opts("an", i.an, { none: "Fija", fade: "Aparece" })}`;
-    h += `<p>Arrástralo sobre la imagen para ubicarlo. Un PNG sin fondo queda mejor.</p>`;
+    h = `<div class="row"><button class="go" data-do="imgup">Superponer foto o video</button><button data-do="logo">Logo Derecho sin enredos</button></div>`;
+    if (i?.k === "img") { const v = isVid(i);
+      h += `<div class="row"><button data-do="full" aria-pressed="${!!i.full}">Cubrir la pantalla</button><button data-do="swap">Sustituir</button><button data-do="iflip" aria-pressed="${!!i.flip}">Voltear</button></div>`;
+      if (!i.full) h += `${chips("shp", i.shp, { none: "Recta", round: "Redondeada", circle: "Círculo", heart: "Corazón", star: "Estrella", hex: "Hexágono", tear: "Rasgada" })}<div class="row"><button data-do="bd" aria-pressed="${!!i.bd}">Borde</button><button data-do="plate" aria-pressed="${!!i.plate}">Tarjeta detrás</button>${i.bd ? `<input type="color" id="bc" data-k="bc" value="${i.bc || "#ffffff"}" aria-label="Color del borde" style="flex:none">` : ""}</div>${rng("size", "Tamaño", i.size, .05, 1.6, .01, "%")}${rng("rot", "Giro", i.rot || 0, -180, 180, 1)}`;
+      h += rng("op", "Opacidad", i.op ?? 1, .05, 1, .01, "%"); if (v) h += rng("vol", "Volumen del video", i.vol || 0, 0, 1, .02, "%");
+      h += `<h2>Quitarle el fondo</h2>${chips("rm", i.rm, { none: "No", auto: "Persona", key: "Pantalla verde" })}${i.rm && i.rm !== "none" ? rng("ch", "Cerrar el borde", i.ch ?? .15, 0, 1, .02, "%") : ""}${i.rm === "key" ? rng("keyT", "Cuánto quitar", i.keyT ?? .3, .05, .9, .01, "%") + `<label style="display:flex;gap:10px;align-items:center"><input type="color" id="key" data-k="key" value="${i.key || "#00d000"}">Color de la tela</label>` : ""}${layerUi(i)}`; }
+    else h += `<p>Pon una foto, un video o tu logo encima. Tu voz sigue sonando debajo.</p>`;
+    h += `<p>Arrástralo para moverlo. Con el punto rosa de la esquina cambias el tamaño y lo giras.</p>`;
+  }
+  if (tab === "stk") {
+    if (i?.k === "stk") h = `<h2>${esc(STKF[i.s]?.[0] || "Letrero")}</h2>${i.text != null ? `<label><span>Texto</span><textarea id="txt" rows="2">${esc(i.text)}</textarea></label>` : ""}<div class="row"><label>Color<input type="color" id="c1" data-k="c1" value="${i.c1}"></label>${i.text != null ? `<label>Letra<input type="color" id="c2" data-k="c2" value="${i.c2}"></label>` : ""}</div>${rng("size", "Tamaño", i.size, .05, 1.6, .01, "%")}${rng("rot", "Giro", i.rot || 0, -180, 180, 1)}${layerUi(i)}<h2>Agregar otro</h2>`;
+    else h = `<p>Toca uno para ponerlo donde está el hilo rosa. Luego lo arrastras, lo agrandas y le cambias el color.</p>`;
+    h += `<h2>Letreros</h2><div class="ch">${Object.entries(TAGS).map(([k, [n, , a, b]]) => `<button data-tag="${k}" style="background:${a};color:${b}">${n}</button>`).join("")}</div>`;
+    for (const [n, L] of Object.entries(STK)) h += `<h2>${n}</h2><div class="stks">${Object.entries(L).map(([k, [m, c]]) => `<button data-stk="${k}" title="${m}" aria-label="${m}"><img alt="" src="${stkUri(k, c)}"></button>`).join("")}</div>`;
+    h += `<button data-do="imgup">Subir un sticker propio (PNG)</button>`;
   }
   if (tab === "music") {
     h = `<div class="row"><button class="go" data-do="mus">Subir música o voz</button></div>`;
-    h += au ? `<h2>${esc(media.get(au.m)?.name || "")}</h2>${rng("vol", "Volumen", au.vol, 0, 1, .02, "%")}<div class="row"><button data-do="duck" aria-pressed="${au.duck}">Bajar cuando hablo</button><button data-do="fade" aria-pressed="${au.fade}">Entrar y salir suave</button></div>` : `<p>${S.audio.length ? "Toca la pista en la línea de tiempo para ajustarla." : "Sube un MP3 o una nota de voz. La música puede bajar sola cuando hablas."}</p>`;
+    h += au ? `<h2>${esc(media.get(au.m)?.name || "")}</h2>${rng("vol", "Volumen", au.vol, 0, 1, .02, "%")}<div class="row"><button data-do="duck" aria-pressed="${au.duck}">Bajar cuando hablo</button><button data-do="fade" aria-pressed="${au.fade}">Entrar y salir suave</button><button data-do="swap">Sustituir</button></div>` : `<p>${S.audio.length ? "Toca la pista en la línea de tiempo para ajustarla." : "Sube un MP3 o una nota de voz. La música puede bajar sola cuando hablas."}</p>`;
   }
-  P.innerHTML = h; P.scrollTop = top ? 0 : y;
+  if (tab === "cut" && c) h = cutParts(h); P.innerHTML = h; if (tab === "text") lookThumbs(); P.scrollTop = top ? 0 : y;
 }
 const myBgs = (b, at) => [...media.values()].filter(m => m.kind === "image" || m.bg && m.kind === "video").map(m => `<button data-${at}="${m.id}" class="${b.v === m.id ? "on" : ""}" title="${esc(m.name)}" aria-label="Fondo ${esc(m.name)}" style="background-color:var(--denim);background-image:url(${m.kind === "video" ? m.thumbs[0] || "" : m.url})">${m.kind === "video" ? "Video" : ""}</button>`).join("");
 const LOOKS = { Natural: { sk: .45, lu: .25, sh: .15, te: 0 }, Estudio: { sk: .6, lu: .5, sh: .25, te: .05 }, Cálido: { sk: .5, lu: .35, sh: .15, te: .3 }, Quitar: { sk: 0, lu: 0, sh: 0, te: 0 } };
+const warmSeg = () => { toast("Cargando el recorte. La primera vez tarda un poco…", 0); Seg.load().then(() => { redraw(); return Seg.loadFine(); }).then(ok => { $("msg").hidden = true; if (!ok) toast("Este equipo usa el recorte sencillo: el fino no está disponible aquí.", 5000); redraw(); }).catch(window.segError); };
 const target = () => tab === "fx" ? fxSeg === "title" ? itemSel() : clipSel() : tab === "cut" ? clipSel() : tab === "bg" ? clipSel() || S.clips[0] : tab === "music" ? audSel() : itemSel();
 function setK(k, v) {
   if (k === "gap" || k === "sens") { sil[k] = v; const [n, s] = silences(), b = $("silb"); b.disabled = !n; b.textContent = n ? `Quitar ${n} pausa${n > 1 ? "s" : ""} (${s.toFixed(1)} s)` : "No hay pausas para quitar"; return; }
   if (k === "per") { perLine = v; return; } const o = target(); if (!o) return;
-  if (k === "mode") { const L = bgFor === "all" ? S.clips : [o]; for (const c of L) { c.rm = v === "auto" || v === "key" ? v : "none"; if (v === "frame") { c.fit = "frame"; c.x = c.y = 0; } else if (c.fit === "frame") c.fit = "cover"; } if (v === "auto") { toast("Cargando el recorte. La primera vez tarda un poco…", 0); Seg.load().then(() => { $("msg").hidden = true; redraw(); }).catch(window.segError); } return; }
+  if (k === "mode") { const L = bgFor === "all" ? S.clips : [o]; for (const c of L) { c.rm = v === "auto" || v === "key" ? v : "none"; if (v === "frame") { c.fit = "frame"; c.x = c.y = 0; } else if (c.fit === "frame") c.fit = "cover"; } if (v === "auto") warmSeg(); return; }
   if (tab === "bg" && bgFor === "all") return S.clips.forEach(c => c[k] = v);
   if (o.sub && k !== "text") return S.items.forEach(s => { if (s.sub) s[k] = v; }); o[k] = v;
 }
@@ -270,32 +304,42 @@ async function makeSubs() {
   const seg = layout().flatMap(o => { const m = media.get(o.c.m); return m.kind === "video" ? speech(m, o.c.a, o.c.b, .3, sil.sens).map(([a, b]) => [o.t0 + (a - o.c.a) / o.c.speed, o.t0 + (b - o.c.a) / o.c.speed]) : []; }); if (!seg.length) seg.push([0, total()]);
   const len = seg.reduce((s, x) => s + x[1] - x[0], 0), at = p => { let k = p * len; for (const [a, b] of seg) { if (k <= b - a + 1e-6) return a + k; k -= b - a; } return seg.at(-1)[1]; };
   const wt = chunks.map(c => c.length + 3 + (/[.!?…]$/.test(c) ? 3 : 0)), sum = wt.reduce((a, b) => a + b); let acc = 0; const style = S.items.find(i => i.sub);
-  S.items = S.items.filter(i => !i.sub); chunks.forEach((c, i) => { const t0 = at(acc / sum + 1e-7); acc += wt[i]; const t1 = at(acc / sum); if (t1 - t0 > .03) S.items.push(newText({ size: 72, st: "word", c2: "#ffd21f", an: "none", y: .16, ...(style || {}), id: uid(), sub: true, text: c, t0, t1 })); });
+  S.items = S.items.filter(i => !i.sub); chunks.forEach((c, i) => { const t0 = at(acc / sum + 1e-7); acc += wt[i]; const t1 = at(acc / sum); if (t1 - t0 > .03) S.items.push(newText({ size: 72, st: "word", c2: "#ffb3d1", an: "none", y: .16, ...(style || {}), id: uid(), sub: true, text: c, t0, t1 })); });
   $("msg").hidden = true; sel = S.items.find(i => i.sub)?.id; T = itemSel()?.t0 || 0; commit(); toast(`${S.items.filter(i => i.sub).length} subtítulos creados. Revisa los tiempos.`);
 }
+async function voiceDo(k) { const c = clipSel(), v = !c[k]; c[k] = v; const key = vkey(c); if (key && !media.get(c.m).vb?.[key]) { const ok = await work("Trabajando en tu voz", say => voiceBuf(media.get(c.m), key, p => say(p, "Quitando el ruido de fondo…"))); if (!ok) c[k] = !v; } commit(); if (vkey(c)) toast("Dale reproducir para oírla."); }
 const DO = {
-  add: () => pick("video/*,image/*"), bgup: () => pick("image/*,video/*", "bg"), imgup: () => pick("image/*", "img"), mus: () => pick("audio/*,.mp3,.wav,.m4a,.opus,.ogg"),
+  add: () => pick("video/*,image/*"), bgup: () => pick("image/*,video/*", "bg"), imgup: () => pick("image/*,video/*", "img"), mus: () => pick("audio/*,.mp3,.wav,.m4a,.opus,.ogg"),
   new: b => { if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = "Se borra lo actual. Toca otra vez para confirmar"; b.classList.add("go"); return; } S = newState(); sel = null; T = 0; tunes.forEach(e => e.pause()); tunes.clear(); pool.forEach(p => { p.v.removeAttribute("src"); p.m = p.clip = null; }); media.clear(); loadSfx(); bgv.clear(); idb("media", s => s.clear()); hist = [JSON.stringify(S)]; hp = 0; save(); refresh(); },
   flip: () => { const c = clipSel(); c.flip = !c.flip; }, center: () => Object.assign(clipSel(), { x: 0, y: 0, scale: 1 }),
   all0: () => { all = false; }, all1: () => { all = true; },
   sil: () => { const L = all ? [...S.clips] : [clipSel()]; for (const c of L) { const m = media.get(c.m); if (!m.rms?.length) continue; const p = speech(m, c.a, c.b, sil.gap, sil.sens); if (!p.length) continue; const n = p.map(([a, b], i) => ({ ...structuredClone(c), id: uid(), a, b, tr: i === p.length - 1 ? c.tr : "none", trs: i === p.length - 1 ? c.trs : "" })); S.clips.splice(S.clips.indexOf(c), 1, ...n); sel = n[0].id; } toast("Pausas quitadas. Si algo quedó mal, usa Deshacer."); },
-  trall: () => { const { tr, trd, trs, trv } = clipSel(); S.clips.forEach(c => Object.assign(c, { tr, trd, trs, trv })); toast("Transición aplicada a todas las uniones."); }, seeT: () => seeT(), seeU: () => seeU(), seeC: () => seeC(), fxall: () => { const { fx } = clipSel(); S.clips.forEach(c => c.fx = fx); toast("Efecto aplicado a todas las tomas."); }, rec: () => openRec(), alt: () => { S.clips.forEach((c, i) => c.scale = i % 2 ? 1.14 : 1); toast("Las tomas alternan entre 1.00x y 1.14x."); },
+  trall: () => { const { tr, trd, trs, trv } = clipSel(); S.clips.forEach(c => Object.assign(c, { tr, trd, trs, trv })); toast("Transición aplicada a todas las uniones."); }, seeT: () => seeT(), seeU: () => seeU(), seeC: () => seeC(), fxall: () => { const { fx, ani, ano, ad } = clipSel(); S.clips.forEach(c => Object.assign(c, { fx, ani, ano, ad })); toast("Efecto aplicado a todas las tomas."); }, rec: () => openRec(), alt: () => { S.clips.forEach((c, i) => c.scale = i % 2 ? 1.14 : 1); toast("Las tomas alternan entre 1.00x y 1.14x."); },
   color0: () => Object.assign(clipSel(), { br: 0, co: 0, sa: 0, te: 0, sk: 0, lu: 0, sh: 0 }), colorall: () => { const { br, co, sa, te, sk, lu, sh } = clipSel(); S.clips.forEach(c => Object.assign(c, { br, co, sa, te, sk, lu, sh })); toast("Retoque y color aplicados a todas las tomas."); },
   bgall: () => { bgFor = "all"; }, bgone: () => { bgFor = "one"; }, blur: () => { setBg({ k: "blur" }); for (const c of bgFor === "one" && clipSel() ? [clipSel()] : S.clips) if (c.rm === "none") c.fit = "contain"; },
   title: () => { const t0 = Math.min(T, Math.max(0, total() - .5)), i = newText({ t0, t1: t0 + 3 }); if (total()) i.t1 = Math.min(i.t1, Math.max(total(), t0 + 1)); S.items.push(i); sel = i.id; T = Math.min(t0 + .4, i.t1 - .05); },
   subs: makeSubs, subs0: () => { S.items = S.items.filter(i => !i.sub); }, logo: () => addImg({ url: "logo-dse.png", n: "Logo Derecho sin enredos", plate: true }),
+  swap: swapPick, mi: () => { const c = clipSel(); c.mi = !c.mi; },
+  nz: () => voiceDo("nz"), vx: () => voiceDo("vx"),
+  rev: async () => { const c = clipSel(); if (!window.VideoEncoder) return toast("Revertir necesita Chrome o Edge."); const f = await work("Revirtiendo la toma", say => reverseClip(c, say)); if (!f) return; const m = { id: uid(), name: f.name, kind: "video", file: f }; await prep(m); media.set(m.id, m); await idb("media", s => s.put({ id: m.id, name: m.name, kind: "video", file: f })); Object.assign(c, { m: m.id, a: 0, b: m.dur, tp: null, trk: false }); analyse(m).then(timeline); commit(); toast("La toma va al revés. Con Deshacer vuelve a la normal."); },
+  trk: async () => { const c = clipSel(); if (c.trk) c.trk = false; else { const q = c.tp && c.tp.t <= c.a + .01 && c.tp.t + c.tp.d * (c.tp.x.length - 1) >= c.b - .3 ? c.tp : await work("Seguimiento de cámara", say => trackClip(c, say)); if (!q) return; c.tp = q; c.trk = true; } commit(); },
+  full: () => { const i = itemSel(); i.full = !i.full; }, iflip: () => { const i = itemSel(); i.flip = !i.flip; }, bd: () => { const i = itemSel(); i.bd = !i.bd; },
+  front: () => { const i = itemSel(); S.items = [...S.items.filter(x => x !== i), i]; }, behind: () => { const i = itemSel(); S.items = [i, ...S.items.filter(x => x !== i)]; },
   plate: () => { const i = itemSel(); i.plate = !i.plate; }, whole: () => { const i = itemSel(); i.t0 = 0; i.t1 = total(); }, duck: () => { const a = audSel(); a.duck = !a.duck; }, fade: () => { const a = audSel(); a.fade = !a.fade; }
 };
-const NOCOMMIT = ["add", "bgup", "imgup", "mus", "new", "subs", "rec", "seeT", "seeU", "seeC"];
+const NOCOMMIT = ["add", "bgup", "imgup", "mus", "new", "subs", "rec", "seeT", "seeU", "seeC", "swap", "nz", "vx", "rev", "trk"];
 $("panel").onclick = e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset; b.blur();
-  if (d.look) { Object.assign(clipSel(), LOOKS[d.look]); commit(); }
+  if (d.cs) { cutSeg = d.cs; panel(true); }
+  else if (d.lt0) { const i = itemSel(); for (const x of i.sub ? S.items.filter(x => x.sub) : [i]) Object.assign(x, LOOKT[d.lt0]); commit(); }
+  else if (d.stk || d.tag) { const t0 = Math.min(T, Math.max(0, total() - .5)), q = d.tag ? { s: d.tag, text: TAGS[d.tag][0], c1: TAGS[d.tag][2], c2: TAGS[d.tag][3], size: .5 } : { s: d.stk, c1: STKF[d.stk][1], size: .28 }, i = { id: uid(), k: "stk", x: .5, y: .3, rot: 0, t0, t1: Math.min(t0 + 3, Math.max(total(), t0 + 1)), an: "pop", lp: "none", snd: "pop", ...q }; if (!total()) i.t1 = t0 + 3; S.items.push(i); sel = i.id; T = Math.min(t0 + .4, i.t1 - .05); $("panel").scrollTop = 0; commit(); }
+  else if (d.look) { Object.assign(clipSel(), LOOKS[d.look]); commit(); }
   else if (d.seg) { tab = "fx"; fxSeg = d.seg; panel(true); }
   else if (d.uni) { select(d.uni, false); const o = layout().find(o => o.c.id === d.uni); seek(o.t1 - o.ov / 2); }
   else if (d.hear) hear(d.hear);
   else if (d.addsnd) { const m = media.get("sfx-" + d.addsnd); hear(d.addsnd); S.audio.push({ id: uid(), m: m.id, t0: T, a: 0, b: m.dur, vol: .7, duck: false, fade: false }); commit(); }
-  else if (d.pre) { const { snd, ...q } = PRESETS[d.pre], i = itemSel(); for (const x of i.sub ? S.items.filter(x => x.sub) : [i]) Object.assign(x, q); if (!i.sub) i.snd = snd; if (q.st === "plain" && i.c1 === i.c2) i.c2 = "#ffd21f"; commit(); seeT(); }
-  else if (d.set) { setK(d.set, d.val); if (d.set === "tr") clipSel().trs = TRSND[d.val] || ""; commit(); afterFx(); } else if (d.bg) { setBg(media.has(d.bg) ? bgOf(d.bg) : { k: "img", v: d.bg }); commit(); } else if (d.color) { setBg({ k: "color", v: d.color }); commit(); }
+  else if (d.pre) { const { snd, ...q } = PRESETS[d.pre], i = itemSel(); for (const x of i.sub ? S.items.filter(x => x.sub) : [i]) Object.assign(x, q); if (!i.sub) i.snd = snd; if (q.st === "plain" && i.c1 === i.c2) i.c2 = "#f6a5c4"; commit(); seeT(); }
+  else if (d.set) { setK(d.set, d.val); if (d.set === "rm" && d.val === "auto") warmSeg(); if (d.set === "tr") clipSel().trs = TRSND[d.val] || ""; commit(); if (d.set === "ano") { const o = layout().find(o => o.c.id === sel); if (o) demo(o.t1 - Math.min(2, o.t1 - o.t0), o.t1); } else afterFx(); if (["img", "stk"].includes(tab) && ["an", "lp"].includes(d.set)) seeT(); } else if (d.bg) { setBg(media.has(d.bg) ? bgOf(d.bg) : { k: "img", v: d.bg }); commit(); } else if (d.color) { setBg({ k: "color", v: d.color }); commit(); }
   else if (d.reuse) { const c = newClip(media.get(d.reuse)); S.clips.push(c); sel = c.id; commit(); } else if (d.do) { DO[d.do](b); if (!NOCOMMIT.includes(d.do)) commit(); }
 };
 $("panel").oninput = e => {
@@ -309,13 +353,13 @@ $("panel").onchange = e => { const x = e.target; if (x.id === "guides") { guides
 let saver = null; if (window.claude?.use) claude.use("downloads").then(d => saver = d);
 $("export").onclick = () => {
   stop(); const D = $("dlg"); let cancel = false;
-  D.innerHTML = `<h2>Exportar video</h2><p>Dura ${fmtT(total())}. Se arma en tu equipo, sin marca de agua.</p><label>Calidad<select id="q"><option value="1080">1080p, para publicar</option><option value="720">720p, más liviano para WhatsApp</option></select></label><p>Deja esta pestaña abierta mientras termina.</p><div class="row"><button id="xno">Cancelar</button><button class="go" id="xgo">Crear MP4</button></div>`;
+  D.innerHTML = `<h2>Guardar mi video</h2><p>Dura ${fmtT(total())}. Se arma en tu equipo, sin marca de agua.</p><label>Calidad<select id="q"><option value="1080">1080p, para publicar</option><option value="720">720p, más liviano para WhatsApp</option></select></label>${[...S.clips, ...S.items].some(c => c.rm === "auto") ? `<label style="display:flex;gap:10px;align-items:center;margin:12px 0"><input type="checkbox" id="fino" checked style="width:20px;height:20px;accent-color:var(--tape)">Recorte fino: mejor borde, tarda más</label>` : ""}<p>Deja esta pestaña abierta mientras termina.</p><div class="row"><button id="xno">Cancelar</button><button class="go" id="xgo">Crear video</button></div>`;
   D.showModal(); $("xno").onclick = () => D.close();
   $("xgo").onclick = async () => {
-    const q = +$("q").value; exporting = true; D.innerHTML = `<h2>Creando tu video</h2><progress id="pr" max="1" value="0"></progress><p id="ps">Empezando…</p><div class="row"><button id="xno">Cancelar</button></div>`; $("xno").onclick = () => cancel = true; D.oncancel = e => { e.preventDefault(); };
+    const q = +$("q").value, best = $("fino")?.checked ?? true; exporting = true; D.innerHTML = `<h2>Creando tu video</h2><progress id="pr" max="1" value="0"></progress><p id="ps">Empezando…</p><div class="row"><button id="xno">Cancelar</button></div>`; $("xno").onclick = () => cancel = true; D.oncancel = e => { e.preventDefault(); };
     while (busy) await new Promise(r => setTimeout(r, 20));
     try {
-      const r = await exportVideo(q, 30, (s, p) => { $("ps").textContent = s; if (p != null) $("pr").value = p; }, () => cancel), url = URL.createObjectURL(r.blob), d = new Date(), name = `Retazo ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${d.getHours()}h${String(d.getMinutes()).padStart(2, "0")}.mp4`;
+      const r = await exportVideo(q, 30, (s, p) => { $("ps").textContent = s; if (p != null) $("pr").value = p; }, () => cancel, best), url = URL.createObjectURL(r.blob), d = new Date(), name = `Retazo ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ${d.getHours()}h${String(d.getMinutes()).padStart(2, "0")}.mp4`;
       window.lastExport = r;
       D.innerHTML = `<h2>Tu video está listo</h2><video controls playsinline></video><p>${r.W} x ${r.H}, ${(r.blob.size / 1e6).toFixed(1)} MB.${r.codec === "opus" ? " Este navegador guardó el sonido en formato Opus, que WhatsApp y algunas redes no leen. En Chrome o Edge para Windows, Mac o Android sale en el formato común (AAC)." : ""}</p><p id="ps" hidden></p><div class="row"><button id="xno">Seguir editando</button><button class="go" id="xsv">Guardar MP4</button></div>`; D.querySelector("video").src = url;
       $("xno").onclick = () => { D.close(); URL.revokeObjectURL(url); };
@@ -327,7 +371,7 @@ $("export").onclick = () => {
 };
 
 /* ---------- Botones y arranque ---------- */
-$("play").innerHTML = ICON.p; $("play").onclick = () => playing ? stop() : play(); $("split").onclick = split; $("del").onclick = del; $("dup").onclick = dup; $("mvl").onclick = () => shift(-1); $("mvr").onclick = () => shift(1);
+$("play").innerHTML = ICON.p; $("play").onclick = () => playing ? stop() : play(); $("split").onclick = split; $("swp").onclick = swapPick; $("del").onclick = del; $("dup").onclick = dup; $("mvl").onclick = () => shift(-1); $("mvr").onclick = () => shift(1);
 $("undo").onclick = () => go(-1); $("redo").onclick = () => go(1); $("first").onclick = DO.add; $("first2").onclick = DO.rec; $("fmt").onchange = e => { S.fmt = e.target.value; commit(); };
 $("zoom").oninput = e => { pps = +e.target.value; timeline(); };
 addEventListener("keydown", e => {
@@ -341,6 +385,6 @@ const ro = new ResizeObserver(() => { sizeCanvas(); timeline(); }); ro.observe($
   refresh(); for (const f in FONTS) document.fonts.load(`${FONTS[f]} 40px "${f}"`).then(redraw).catch(() => {});
   const j = await idb("kv", s => s.get("proyecto"), "readonly"), files = await idb("media", s => s.getAll(), "readonly"); if (!j || S.clips.length + S.items.length) return;
   for (const m of files || []) try { await prep(m); media.set(m.id, m); } catch {}
-  const p = JSON.parse(j); p.clips = p.clips.filter(c => media.has(c.m)); p.audio = p.audio.filter(a => media.has(a.m)); p.items = p.items.filter(i => i.k === "text" || i.url || media.has(i.m)); const lost = b => b && ["img", "vid"].includes(b.k) && !bgDef(b) && !media.has(b.v); if (lost(p.bg)) p.bg = newState().bg; for (const c of p.clips) if (lost(c.bg)) c.bg = null;
-  S = p; hist = [JSON.stringify(S)]; hp = 0; refresh(); for (const m of media.values()) analyse(m).then(timeline);
+  const p = JSON.parse(j); p.clips = p.clips.filter(c => media.has(c.m)); p.audio = p.audio.filter(a => media.has(a.m)); p.items = p.items.filter(i => i.k !== "img" || i.url || media.has(i.m)); const lost = b => b && ["img", "vid"].includes(b.k) && !bgDef(b) && !media.has(b.v); if (lost(p.bg)) p.bg = newState().bg; for (const c of p.clips) if (lost(c.bg)) c.bg = null;
+  S = p; hist = [JSON.stringify(S)]; hp = 0; refresh(); for (const m of media.values()) analyse(m).then(timeline); for (const c of S.clips) if (vkey(c)) voiceBuf(media.get(c.m), vkey(c)).catch(() => {});
 })();
