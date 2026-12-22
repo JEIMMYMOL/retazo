@@ -43,7 +43,7 @@ function image(url) {
   if (!im) { im = new Image(); im.ready = new Promise(r => { im.onload = () => { r(); window.redraw?.(); }; im.onerror = r; }); im.src = url; imgs.set(url, im); }
   return im;
 }
-const bgUrl = b => b.k === "img" ? (media.get(b.v)?.url || `fondos/${b.v}.jpg`) : null;
+const bgUrl = b => b.k === "img" ? (media.get(b.v)?.url || `${b.v}.jpg`) : null;
 const bgDef = b => b?.k === "img" ? BGS.find(x => x.id === b.v) : null;
 
 /* ---------- WebGL: color, pantalla verde y máscara en una sola pasada ---------- */
@@ -103,8 +103,8 @@ const Seg = (() => {
   let model, loading, result; const small = document.createElement("canvas"), prev = new Map();
   const files = window.SEGFILES || {};
   const load = () => loading ||= (async () => {
-    await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "vendor/persona/selfie_segmentation.js"; s.onload = ok; s.onerror = no; document.head.append(s); });
-    model = new SelfieSegmentation({ locateFile: f => "vendor/persona/" + (files[f] || f) });
+    await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "selfie_segmentation.js"; s.onload = ok; s.onerror = no; document.head.append(s); });
+    model = new SelfieSegmentation({ locateFile: f => "" + (files[f] || f) });
     model.setOptions({ modelSelection: 0, selfieMode: false });
     model.onResults(r => { result = r.segmentationMask; });
     await model.initialize();

@@ -216,7 +216,7 @@ function panel(top) {
     if (cc) h += `<h2>Tu video sobre el fondo</h2>${opts("mode", cc.rm !== "none" ? cc.rm : cc.fit === "frame" ? "frame" : "none", { none: "Original", auto: "Recortarme", key: "Pantalla verde", frame: "En marco" })}`;
     if (cc && cc.rm !== "none") { h += rng("soft", "Suavidad del borde", cc.soft, 0, 1, .02, "%"); if (cc.rm === "key") h += rng("keyT", "Cuánto quitar", cc.keyT, .05, .9, .01, "%") + `<label style="display:flex;gap:10px;align-items:center"><input type="color" id="key" data-k="key" value="${cc.key}">Color de la tela</label>`; }
     if (S.clips.length > 1) h += `<div class="row"><button data-do="bgall" aria-pressed="${bgFor === "all"}">Todo el video</button><button data-do="bgone" aria-pressed="${bgFor === "one"}" ${c ? "" : "disabled"}>Solo esta toma</button></div>`;
-    const g = l => l.map(x => `<button data-bg="${x.id}" class="${b.v === x.id ? "on" : ""}" title="${x.n}" aria-label="Fondo ${x.n}" style="background-image:url(fondos/${x.id}.jpg)"></button>`).join("");
+    const g = l => l.map(x => `<button data-bg="${x.id}" class="${b.v === x.id ? "on" : ""}" title="${x.n}" aria-label="Fondo ${x.n}" style="background-image:url(${x.id}.jpg)"></button>`).join("");
     h += `<h2>Tu Aboga-Hada</h2><div class="grid">${g(BGS.slice(0, 5))}</div><h2>Derecho sin enredos</h2><div class="grid">${g(BGS.slice(5))}</div><h2>Tus imágenes y colores</h2><div class="grid"><button data-do="bgup" style="background-color:var(--up)">Subir foto o video</button><button data-do="blur" class="${b.k === "blur" ? "on" : ""}" style="background-color:var(--denim)">Video borroso</button>${myBgs(b, "bg")}</div><div class="grid c">${COLORS.map(x => `<button data-color="${x}" class="${b.v === x ? "on" : ""}" aria-label="Color ${x}" style="background:${x}"></button>`).join("")}</div>`;
   }
   if (tab === "text") {
@@ -283,7 +283,7 @@ const DO = {
   color0: () => Object.assign(clipSel(), { br: 0, co: 0, sa: 0, te: 0, sk: 0, lu: 0, sh: 0 }), colorall: () => { const { br, co, sa, te, sk, lu, sh } = clipSel(); S.clips.forEach(c => Object.assign(c, { br, co, sa, te, sk, lu, sh })); toast("Retoque y color aplicados a todas las tomas."); },
   bgall: () => { bgFor = "all"; }, bgone: () => { bgFor = "one"; }, blur: () => { setBg({ k: "blur" }); for (const c of bgFor === "one" && clipSel() ? [clipSel()] : S.clips) if (c.rm === "none") c.fit = "contain"; },
   title: () => { const t0 = Math.min(T, Math.max(0, total() - .5)), i = newText({ t0, t1: t0 + 3 }); if (total()) i.t1 = Math.min(i.t1, Math.max(total(), t0 + 1)); S.items.push(i); sel = i.id; T = Math.min(t0 + .4, i.t1 - .05); },
-  subs: makeSubs, subs0: () => { S.items = S.items.filter(i => !i.sub); }, logo: () => addImg({ url: "fondos/logo-dse.png", n: "Logo Derecho sin enredos", plate: true }),
+  subs: makeSubs, subs0: () => { S.items = S.items.filter(i => !i.sub); }, logo: () => addImg({ url: "logo-dse.png", n: "Logo Derecho sin enredos", plate: true }),
   plate: () => { const i = itemSel(); i.plate = !i.plate; }, whole: () => { const i = itemSel(); i.t0 = 0; i.t1 = total(); }, duck: () => { const a = audSel(); a.duck = !a.duck; }, fade: () => { const a = audSel(); a.fade = !a.fade; }
 };
 const NOCOMMIT = ["add", "bgup", "imgup", "mus", "new", "subs", "rec", "seeT", "seeU", "seeC"];
