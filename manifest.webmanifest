@@ -1,0 +1,23 @@
+{
+ "name": "Retazo",
+ "short_name": "Retazo",
+ "description": "Editor de video",
+ "lang": "es",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#1b1a1a",
+ "theme_color": "#1b1a1a",
+ "icons": [
+  {
+   "src": "icono-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icono-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}
