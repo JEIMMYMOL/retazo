@@ -10,11 +10,12 @@ function camOff() { cam?.getTracks().forEach(t => t.stop()); cam = null; $("rcam
 function dropTake() { if (takeUrl) URL.revokeObjectURL(takeUrl); take = takeUrl = null; const v = $("rplay"); v.pause(); v.removeAttribute("src"); v.hidden = true; $("rpp").hidden = true; $("rcam").hidden = false; $("ptext").hidden = false; }
 function info(t) { const E = $("rinfo"); E.hidden = !!cam; E.innerHTML = `<p style="margin:0;max-width:300px">${t || "Enciende la cámara para encuadrarte. Nada se graba hasta que toques el botón rojo."}</p><button class="go" id="ron">Encender cámara</button>${t ? '<button id="rnat">Usar la cámara del celular, sin teleprompter</button>' : ""}`; $("ron").onclick = camOn; if (t) $("rnat").onclick = () => { const f = $("file"); f.setAttribute("capture", "user"); pick("video/*"); f.removeAttribute("capture"); closeRec(); }; }
 async function camOn() {
-  camOff(); const [w, h] = SIZES[S.fmt];
+  camOff(); const [w, h] = SIZES[S.fmt], ancho = h > w && matchMedia("(pointer:coarse)").matches;      // en el celular, 4:3 usa todo el ancho del lente; el 16:9 vertical recorta los lados
   if (!navigator.mediaDevices?.getUserMedia) return info("Este navegador no permite grabar desde la página. Abre Retazo en Chrome.");
-  try { cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: Math.max(w, h) }, height: { ideal: Math.min(w, h) }, frameRate: { ideal: 30 } }, audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); }
+  try { cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: ancho ? 1600 : Math.max(w, h) }, height: { ideal: ancho ? 1200 : Math.min(w, h) }, frameRate: { ideal: 30 } }, audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); }
   catch (e) { return info(camErr[e.name] || "La cámara no está disponible aquí. Si acabas de dar permiso, la página se recarga: vuelve a abrir Grabar. Si no, dale permiso en el navegador; dentro de la aplicación de Claude del celular no se puede."); }
   if (!R.open) return camOff();
+  try { const q = cam.getVideoTracks()[0], z = q.getCapabilities?.().zoom; if (z && q.getSettings().zoom > z.min) await q.applyConstraints({ advanced: [{ zoom: z.min }] }); } catch {}
   const v = $("rcam"); v.srcObject = cam; v.play().catch(() => {}); mirror(); $("rinfo").hidden = true;
   cam.getVideoTracks()[0].onended = () => { if (recd) recStop(); camOff(); info("La cámara se desconectó."); bar(); };
   try { const c = new AudioContext(), a = c.createAnalyser(); a.fftSize = 1024; c.createMediaStreamSource(cam).connect(a); c.resume(); meter = { ctx: c, a, d: new Float32Array(1024), lo: .004, v: 0 }; } catch {}
@@ -24,7 +25,7 @@ async function camOn() {
 /* Fondo y retoque: se ven en vivo y quedan como ajustes de la toma; la grabación original no se altera. */
 const RL0 = { rm: "none", fit: "cover", bg: null, sk: 0, lu: 0, sh: 0, te: 0, scale: 1, x: 0, y: 0 }; let RL = { ...RL0 }, rtab = "guion", drawing = false, drawn = 0;
 try { RL = { ...RL0, ...JSON.parse(localStorage.getItem("retazo-retoque") || "{}") }; } catch {}
-const moved = () => RL.scale !== 1 || RL.x || RL.y, looking = () => moved() || RL.bg || RL.sk || RL.lu || RL.sh || RL.te;
+const moved = () => RL.scale !== 1 || RL.x || RL.y, looking = () => moved() || RL.fit === "frame" || RL.bg || RL.sk || RL.lu || RL.sh || RL.te;
 const goneBg = () => { if (RL.bg && ["img", "vid"].includes(RL.bg.k) && !bgDef(RL.bg) && !media.has(RL.bg.v)) Object.assign(RL, { bg: null, rm: "none", fit: "cover" }); };
 function look(o) { Object.assign(RL, o); try { localStorage.setItem("retazo-retoque", JSON.stringify(RL)); } catch {} }
 function recBg(b) {
@@ -32,7 +33,7 @@ function recBg(b) {
   if (RL.rm === "auto") { toast("Cargando el recorte. La primera vez tarda un poco…", 0); Seg.load().then(() => { $("msg").hidden = true; Seg.loadFine(); }).catch(() => { look({ rm: "none", fit: "frame" }); toast("El recorte no funciona en este navegador. Te puse en marco.", 6000); rpanel(); }); } rpanel();
 }
 function rpanel() {
-  for (const b of $("rtabs").children) b.setAttribute("aria-pressed", b.dataset.r === rtab); for (const k of ["guion", "fondo", "look"]) $("rp-" + k).hidden = k !== rtab; const b = RL.bg || {};
+  planoUi(); for (const b of $("rtabs").children) b.setAttribute("aria-pressed", b.dataset.r === rtab); for (const k of ["guion", "fondo", "look"]) $("rp-" + k).hidden = k !== rtab; const b = RL.bg || {};
   $("ptext").style.visibility = rtab === "guion" || R.classList.contains("live") ? "" : "hidden";      // deja ver la cara mientras elige fondo o retoque
   if (rtab === "fondo") $("rp-fondo").innerHTML = `<div class="row"><button data-rb="none" aria-pressed="${!RL.bg}">Mi fondo real</button><button data-rb="blur" aria-pressed="${b.k === "blur"}">Desenfocar</button></div><button class="go" data-rb="up">Subir imagen o video</button>${RL.bg && b.k !== "blur" ? `<div class="row"><button data-rm="auto" aria-pressed="${RL.rm === "auto"}">Recortarme</button><button data-rm="frame" aria-pressed="${RL.fit === "frame"}">En marco</button></div>` : ""}<div class="grid">${myBgs(b, "rbg")}${BGS.map(x => `<button data-rbg="${x.id}" class="${b.v === x.id ? "on" : ""}" title="${x.n}" aria-label="Fondo ${x.n}" style="background-image:url(${x.id}.jpg)"></button>`).join("")}</div><div class="grid c">${COLORS.map(x => `<button data-rcol="${x}" class="${b.v === x ? "on" : ""}" aria-label="Color ${x}" style="background:${x}"></button>`).join("")}</div>`;
   if (rtab === "look") $("rp-look").innerHTML = `<div class="ch">${Object.keys(LOOKS).map(n => `<button data-rlook="${n}" aria-pressed="${n !== "Quitar" && Object.entries(LOOKS[n]).every(([k, v]) => RL[k] === v)}">${n}</button>`).join("")}</div>${rng("sk", "Piel suave", RL.sk, 0, 1, .02, "%")}${rng("lu", "Luz", RL.lu, 0, 1, .02, "%")}${rng("sh", "Nitidez", RL.sh, 0, 1, .02, "%")}${rng("te", "Calidez", RL.te, -1, 1, .02, "%")}`;
@@ -44,7 +45,15 @@ $("rp-look").oninput = e => { const x = e.target; look({ [x.dataset.k]: +x.value
 /* Tamaño y lugar dentro del video: dos dedos, rueda o botones. La cámara se ve en espejo, así que al usar la toma se corrige el lado. */
 const isMir = () => $("rm").checked && facing === "user"; let takeMir = false;
 const encuadre = () => takeMir && RL.x ? RL.rm === "auto" && RL.bg ? { flip: true } : { flip: false, x: -RL.x } : { flip: false };
-function zoomRec(s, dx = 0, dy = 0) { s = clamp(s, .3, 3); if (Math.abs(s - 1) < .015) s = 1; const y = RL.y + dy + (RL.rm === "auto" && RL.bg ? (Math.min(RL.scale, 1) - Math.min(s, 1)) / 2 : 0); look({ scale: s, x: clamp(RL.x + dx, -.8, .8), y: clamp(y, -.8, .8) }); $("rz0").textContent = Math.round(s * 100) + " %"; }   // recortada, los pies o el torso siguen pegados abajo
+function zoomRec(s, dx = 0, dy = 0) { s = clamp(s, .3, 3); if (Math.abs(s - 1) < .015) s = 1; const y = RL.y + dy + (RL.rm === "auto" && RL.bg ? (Math.min(RL.scale, 1) - Math.min(s, 1)) / 2 : 0); look({ scale: s, x: clamp(RL.x + dx, -.8, .8), y: clamp(y, -.8, .8) }); $("rz0").textContent = Math.round(s * 100) + " %"; planoUi(); }   // recortada, los pies o el torso siguen pegados abajo
+/* Planos listos. "Medio" usa todo el ancho que entrega la cámara, así los hombros no se cortan. */
+const PLANO = { cerca: "Cerca", medio: "Medio", lejos: "Lejos", marco: "En marco" };
+const planoEs = () => RL.fit === "frame" ? "marco" : RL.scale > .9 ? "cerca" : RL.scale > .66 ? "medio" : "lejos";
+function plano(k) {
+  const v = take ? $("rplay") : $("rcam"), [W, H] = SIZES[S.fmt], a = v.videoWidth || 3, b = v.videoHeight || 4, todo = W / (a * Math.max(W / a, H / b)); if (k === "marco") look({ fit: "frame", rm: "none", scale: 1, x: 0, y: 0 }); else { if (RL.fit === "frame") look({ fit: "cover", rm: RL.bg && RL.bg.k !== "blur" ? "auto" : RL.rm }); look({ scale: 1, x: 0, y: 0 }); zoomRec(k === "cerca" ? 1 : k === "medio" ? clamp(todo, .7, .8) : .58); if (RL.rm === "auto") Seg.load().then(Seg.loadFine).catch(() => {}); } $("rz0").textContent = Math.round(RL.scale * 100) + " %"; planoUi();
+}
+const planoUi = () => { $("rplan").innerHTML = Object.entries(PLANO).map(([k, n]) => `<button data-pl="${k}" aria-pressed="${k === planoEs()}">${n}</button>`).join(""); $("rplan").hidden = zLock(); };
+$("rplan").onclick = e => { const b = e.target.closest("[data-pl]"); if (b) plano(b.dataset.pl); };
 const zLock = () => !!recd || !cam && !take, fing = new Map(); let gst = null;
 const gest = () => { const P = [...fing.values()], c = P.reduce((a, p) => [a[0] + p[0] / P.length, a[1] + p[1] / P.length], [0, 0]); return { n: P.length, c, d: P.length > 1 ? Math.hypot(P[0][0] - P[1][0], P[0][1] - P[1][1]) : 0 }; };
 $("rview").addEventListener("pointerdown", e => { if (e.target.closest("button") || !$("rinfo").hidden) return; fing.set(e.pointerId, [e.clientX, e.clientY]); if (fing.size === 2) { if (recd) toast("El tamaño se cambia antes de grabar o al terminar.", 2500); $("ptext").onpointermove = null; e.stopPropagation(); } gst = gest(); if (fing.size === 1 && !e.target.closest("#ptext")) try { $("rview").setPointerCapture(e.pointerId); } catch {} }, true);
@@ -68,13 +77,14 @@ function roll(dt) {
   const n = script.trim().split(/\s+/).length; pos += dt * $("pin").offsetHeight / (n / $("rs").value * 60); place();
 }
 function bar() {
+  planoUi();
   $("rz").hidden = zLock(); $("rz0").textContent = Math.round(RL.scale * 100) + " %";
   const B = $("rbar");
   if (take) { B.innerHTML = `<button id="b1">Repetir</button><button id="b2">Usar y grabar otra</button><button class="go" id="b3">Usar esta toma</button>`; $("b1").onclick = () => { dropTake(); pos = pos0; place(); bar(); }; $("b2").onclick = async () => { await useTake(); place(); bar(); }; $("b3").onclick = async () => { await useTake(); closeRec(); }; return; }
   const pz = recd?.state === "paused"; B.innerHTML = recd ? `<button id="rgo" class="${pz ? "" : "paus"}" aria-label="${pz ? "Seguir grabando" : "Pausar"}" title="${pz ? "Seguir grabando" : "Pausar"}" ${going ? "disabled" : ""}></button><button class="go" id="rend">Terminar</button><span id="rtip">${pz ? "Toca el botón rojo para seguir" : "Toca el botón rojo para pausar"}</span>` : `<button id="b1">Guion al inicio</button><button id="rgo" aria-label="Grabar" ${cam ? "" : "disabled"}></button><button id="b2" ${cam ? "" : "disabled"}>Cambiar cámara</button>`;
   $("rgo").onclick = recd ? pz ? recMore : recPause : recStart; if (recd) $("rend").onclick = recStop; if (!recd) { $("b1").onclick = () => { pos = 0; place(); }; $("b2").onclick = () => { facing = facing === "user" ? "environment" : "user"; camOn(); }; }
 }
-async function useTake() { const f = take; dropTake(); if (!f) return; const { bg, ...q } = RL, l = looking() ? { ...q, ...encuadre() } : {}; if (!bg && moved()) l.bg = { k: "blur" }; if (looking() && bg && JSON.stringify(bg) !== JSON.stringify(S.bg)) { if (S.clips.length) l.bg = bg; else S.bg = bg; } await addFiles([f], null, l); }
+async function useTake() { const f = take; dropTake(); if (!f) return; const { bg, ...q } = RL, l = looking() ? { ...q, ...encuadre() } : {}; if (!bg && (moved() || RL.fit === "frame")) l.bg = { k: "blur" }; if (looking() && bg && JSON.stringify(bg) !== JSON.stringify(S.bg)) { if (S.clips.length) l.bg = bg; else S.bg = bg; } await addFiles([f], null, l); }
 /* Pausar y seguir: el tiempo en pausa no entra al video y todo queda en una sola toma. */
 let held = 0, going = false; const recSecs = () => (held + (recd?.state === "recording" ? performance.now() - liveAt : 0)) / 1000;
 function recPause() { if (recd?.state !== "recording") return; held += performance.now() - liveAt; recd.pause(); scrolling = false; bar(); }

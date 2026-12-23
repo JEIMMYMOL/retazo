@@ -162,6 +162,11 @@ function holeOf(b, W, H) {
   if (bgDef(b)?.hole || W / H < .7) return [x + h[0] * k, y + h[1] * k, h[2] * k, h[3] * k, h[4] * k];
   return [W * .08, H * .1, W * .84, H * .8, Math.min(W, H) * .03];
 }
+/* Si la persona recortada quedó más angosta que el video, difumina los lados donde la cámara la cortó. */
+const ladoC = document.createElement("canvas");
+function ladosSuaves(img, w, h, c, W, H, zoom) {
+  const an = w * Math.max(W / w, H / h) * c.scale * zoom, iz = (W - an) / 2 + c.x * W, de = iz + an, q = .13; if (iz < 1 && de > W - 1) return img; const a = img.width, b = img.height; if (ladoC.width !== a || ladoC.height !== b) { ladoC.width = a; ladoC.height = b; } const g = ladoC.getContext("2d"); g.globalCompositeOperation = "copy"; g.drawImage(img, 0, 0); g.globalCompositeOperation = "destination-in"; const r = g.createLinearGradient(0, 0, a, 0), A = c.flip ? de < W - 1 : iz > 1, B = c.flip ? iz > 1 : de < W - 1; r.addColorStop(0, A ? "#0000" : "#000"); r.addColorStop(q * .45, A ? "#0008" : "#000"); r.addColorStop(q, "#000"); r.addColorStop(1 - q, "#000"); r.addColorStop(1 - q * .45, B ? "#0008" : "#000"); r.addColorStop(1, B ? "#0000" : "#000"); g.fillStyle = r; g.fillRect(0, 0, a, b); return ladoC;
+}
 async function drawClip(g, c0, frame, W, H, t, o) {
   const c = clipLook(filterLook(c0)), p = t - o.t0, [zoom, mx, my] = clipMove(c, p, o.t1 - o.t0);
   const b = clipBg(c); drawBg(g, b, W, H, frame, b.k === "vid" ? await bgGet(b, t) : null); if (!frame) return;
@@ -170,6 +175,7 @@ async function drawClip(g, c0, frame, W, H, t, o) {
     let mask = null;
     if (c.rm === "auto") try { mask = await Seg.mask(img, w, h, c.id, t); } catch (e) { window.segError?.(e); }
     img = GL(img, w, h, c, mask);
+    if (c.rm === "auto" && c.fit === "cover") img = ladosSuaves(img, w, h, c, W, H, zoom);
   }
   const D = o.t1 - o.t0, A = clipAnim(c, p, D), msk = c.mk && c.mk !== "none", G = msk ? layM.getContext("2d") : g;
   if (msk) { if (layM.width !== W || layM.height !== H) { layM.width = W; layM.height = H; } else G.clearRect(0, 0, W, H); }
@@ -316,7 +322,7 @@ async function exportVideo(short, fps, say, stop, best = true) {
   };
   const active = (o, t) => t >= o.t0 && (t < o.t1 || o === L[L.length - 1]), OV = S.items.filter(isVid).map(i => ({ c: overClip(i), t0: i.t0, t1: i.t1 })), who = id => L.find(o => o.c.id === id) || OV.find(o => o.c.id === id);
   const open = async o => {
-    const m = media.get(o.c.m); if (o.c.dib) return async st => dibFrame(o.c, st, k); if (m.kind === "image") { const im = image(m.url); await im.ready; return async () => ({ img: im, w: im.naturalWidth, h: im.naturalHeight }); }
+    const m = media.get(o.c.m); if (o.c.dib) return async st => dibFrame(o.c, st, k); if (m.kind === "image") { const im = image(m.url); await im.ready; return async st => { const q = gifEn(m, st); return q ? { img: q, w: q.width, h: q.height } : { img: im, w: im.naturalWidth, h: im.naturalHeight }; }; }
     const ts = []; for (let i = 0; i < N; i++) { const t = i / fps; if (active(o, t)) ts.push(clamp(o.c.a + (t - o.t0) * o.c.speed, o.c.a, o.c.b - (o.i == null ? .03 : 0))); }
     return reader(m, ts);
   };

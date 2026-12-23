@@ -28,12 +28,13 @@ async function addFiles(files, onto, look) {
     const kind = f.type.startsWith("video") || ["mov", "mp4", "webm", "m4v"].includes(ext) && !f.type.startsWith("audio") ? "video" : f.type.startsWith("audio") || ["mp3", "wav", "m4a", "ogg", "opus"].includes(ext) ? "audio" : f.type.startsWith("image") ? "image" : null;
     if (!kind) { toast(`No reconozco "${f.name}".`); continue; }
     if (onto === "hisvoz") { await hKeep(hTo, f); $("msg").hidden = true; his(); continue; }
-    if (["bg", "recbg", "img", "his"].includes(onto) && kind === "audio") { toast("Aquí elige una imagen o un video."); continue; }
+    if (["bg", "recbg", "img", "his", "stk"].includes(onto) && kind === "audio") { toast("Aquí elige una imagen o un video."); continue; }
     const m = { id: uid(), name: f.name, kind, file: f, bg: onto === "bg" || onto === "recbg" }; toast(`Abriendo ${f.name}…`, 0);
     try { await prep(m); } catch { toast(`Este navegador no puede abrir "${f.name}". Prueba en Chrome o conviértelo a MP4.`, 7000); continue; }
     media.set(m.id, m); if (!await idb("media", s => s.put({ id: m.id, name: m.name, kind, file: f, bg: m.bg }))) m.unsaved = true;
     if (onto === "bg") setBg(bgOf(m.id)); else if (onto === "recbg") recBg(bgOf(m.id));
     else if (onto === "swap") swapTo(m); else if (onto === "his") hisMedia(m);
+    else if (onto === "stk") { const t0 = Math.min(T, Math.max(0, total() - .5)), d = kind === "video" ? m.dur : Math.max(3, Math.min(8, m.gif?.dur || 0)); addImg({ m: m.id, n: m.name, x: .5, y: .35, size: .4, an: "pop", t0, t1: total() ? Math.min(t0 + d, Math.max(total(), t0 + 1)) : t0 + d, ...(kind === "video" ? { vol: 0 } : {}) }); T = Math.min(t0 + .4, itemSel().t1 - .05); }
     else if (onto === "img") addImg({ m: m.id, n: m.name, x: .5, y: .5, size: .55, shp: "round", ...(kind === "video" ? { t0: Math.min(T, Math.max(0, total() - .5)), t1: Math.min(total() || m.dur, Math.min(T, Math.max(0, total() - .5)) + m.dur), vol: 0 } : {}) });
     else if (kind === "audio") { const a = { id: uid(), m: m.id, t0: 0, a: 0, b: m.dur, vol: .5, duck: true, fade: true }; S.audio.push(a); sel = a.id; tab = "music"; for (const c of S.clips) analyse(media.get(c.m)); }
     else { const c = Object.assign(newClip(m), structuredClone(look || {})); if (kind === "video" || kind === "image") { S.clips.push(c); sel = c.id; tab = "cut"; } }
@@ -42,7 +43,7 @@ async function addFiles(files, onto, look) {
 }
 async function prep(m) {
   m.url = URL.createObjectURL(m.file); m.thumbs = [];
-  if (m.kind === "image") { const im = image(m.url); await im.ready; if (!im.naturalWidth) throw 0; m.w = im.naturalWidth; m.h = im.naturalHeight; m.dur = 4; m.thumbs = [m.url]; return; }
+  if (m.kind === "image") { const im = image(m.url); await im.ready; if (!im.naturalWidth) throw 0; m.w = im.naturalWidth; m.h = im.naturalHeight; m.dur = 4; m.thumbs = [m.url]; try { m.gif = await gifCarga(m); } catch (e) { console.warn("No se pudo animar", e); } return; }
   const v = document.createElement(m.kind === "audio" ? "audio" : "video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = m.url;
   await new Promise((r, n) => { v.onloadedmetadata = r; v.onerror = n; setTimeout(n, 20000); });
   if (!isFinite(v.duration)) { v.currentTime = 1e7; await new Promise(r => { v.ondurationchange = () => isFinite(v.duration) && r(); setTimeout(r, 4000); }); }
@@ -74,7 +75,7 @@ bgGet = async (b, t) => {
 };
 async function frameOf(c, st) {
   const m = media.get(c.m); if (!m) return null; if (c.dib) return dibFrame(c, st);
-  if (m.kind === "image") { const im = image(m.url); return im.naturalWidth ? { img: im, w: m.w, h: m.h } : null; }
+  if (m.kind === "image") { const q = gifEn(m, st); if (q) return { img: q, w: q.width, h: q.height }; const im = image(m.url); return im.naturalWidth ? { img: im, w: m.w, h: m.h } : null; }
   const p = player(c), v = p.v; p.lock = true;
   try {
     if (v.readyState < 1) await new Promise(r => { v.addEventListener("loadedmetadata", r, { once: true }); setTimeout(r, 3000); });
@@ -292,9 +293,8 @@ function panel(top) {
   if (tab === "stk") {
     if (i?.k === "stk") h = `<h2>${esc(STKF[i.s]?.[0] || "Letrero")}</h2>${i.text != null ? `<label><span>Texto</span><textarea id="txt" rows="2">${esc(i.text)}</textarea></label>` : ""}<div class="row"><label>Color<input type="color" id="c1" data-k="c1" value="${i.c1}"></label>${i.text != null ? `<label>Letra<input type="color" id="c2" data-k="c2" value="${i.c2}"></label>` : ""}</div>${rng("size", "Tamaño", i.size, .05, 1.6, .01, "%")}${rng("rot", "Giro", i.rot || 0, -180, 180, 1)}${layerUi(i)}<h2>Agregar otro</h2>`;
     else h = `<p>Toca uno para ponerlo donde está el hilo rosa. Luego lo arrastras, lo agrandas y le cambias el color.</p>`;
-    h += `<h2>Letreros</h2><div class="ch">${Object.entries(TAGS).map(([k, [n, , a, b]]) => `<button data-tag="${k}" style="background:${a};color:${b}">${n}</button>`).join("")}</div>`;
+    h += `<button class="go" data-do="stkup">Subir mi sticker o GIF</button><h2>Letreros</h2><div class="ch">${Object.entries(TAGS).map(([k, [n, , a, b]]) => `<button data-tag="${k}" style="background:${a};color:${b}">${n}</button>`).join("")}</div>`;
     for (const [n, L] of Object.entries(STK)) h += `<h2>${n}</h2><div class="stks">${Object.entries(L).map(([k, [m, c]]) => `<button data-stk="${k}" title="${m}" aria-label="${m}"><img alt="" src="${stkUri(k, c)}"></button>`).join("")}</div>`;
-    h += `<button data-do="imgup">Subir un sticker propio (PNG)</button>`;
   }
   if (tab === "music") {
     h = `<div class="row"><button class="go" data-do="mus">Subir música o voz</button></div>`;
@@ -311,6 +311,7 @@ function setK(k, v) {
   if (k === "per") { perLine = v; return; } const o = target(); if (!o) return;
   if (k === "mode") { const L = bgFor === "all" ? S.clips : [o]; for (const c of L) { c.rm = v === "auto" || v === "key" ? v : "none"; if (v === "frame") { c.fit = "frame"; c.x = c.y = 0; } else if (c.fit === "frame") c.fit = "cover"; } if (v === "auto") warmSeg(); return; }
   if (tab === "bg" && bgFor === "all") return S.clips.forEach(c => c[k] = v);
+  if (k === "scale" && o.rm === "auto" && tab === "cut") o.y += (Math.min(o.scale, 1) - Math.min(v, 1)) / 2;      // recortada, sigue apoyada abajo
   if (o.sub && k !== "text") return S.items.forEach(s => { if (s.sub) s[k] = v; }); o[k] = v;
 }
 const seeT = () => { const i = itemSel(); if (i) demo(i.t0, Math.min(i.t1, i.t0 + 2)); }, seeU = () => { const o = layout().find(o => o.c.id === sel); if (o) demo(o.t1 - o.ov - .5, o.t1 + .5); }, seeC = () => { const o = layout().find(o => o.c.id === sel); if (o) demo(o.t0, Math.min(o.t1, o.t0 + 2)); };
@@ -331,7 +332,7 @@ async function makeSubs() {
 }
 async function voiceDo(k) { const c = clipSel(), v = !c[k]; c[k] = v; const key = vkey(c); if (key && !media.get(c.m).vb?.[key]) { const ok = await work("Trabajando en tu voz", say => voiceBuf(media.get(c.m), key, p => say(p, "Quitando el ruido de fondo…"))); if (!ok) c[k] = !v; } commit(); if (vkey(c)) toast("Dale reproducir para oírla."); }
 const DO = {
-  add: () => pick("video/*,image/*"), bgup: () => pick("image/*,video/*", "bg"), imgup: () => pick("image/*,video/*", "img"), mus: () => pick("audio/*,.mp3,.wav,.m4a,.opus,.ogg"),
+  add: () => pick("video/*,image/*"), bgup: () => pick("image/*,video/*", "bg"), imgup: () => pick("image/*,video/*", "img"), stkup: () => pick("image/*,.gif,.webp,video/*", "stk"), mus: () => pick("audio/*,.mp3,.wav,.m4a,.opus,.ogg"),
   new: b => { if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = "Se borra lo actual. Toca otra vez para confirmar"; b.classList.add("go"); return; } S = newState(); sel = null; T = 0; tunes.forEach(e => e.pause()); tunes.clear(); pool.forEach(p => { p.v.removeAttribute("src"); p.m = p.clip = null; }); media.clear(); loadSfx(); media.set("anim", animM); bgv.clear(); idb("media", s => s.clear()); hist = [JSON.stringify(S)]; hp = 0; save(); refresh(); },
   flip: () => { const c = clipSel(); c.flip = !c.flip; }, center: () => Object.assign(clipSel(), { x: 0, y: 0, scale: 1 }),
   all0: () => { all = false; }, all1: () => { all = true; },
@@ -349,7 +350,7 @@ const DO = {
   front: () => { const i = itemSel(); S.items = [...S.items.filter(x => x !== i), i]; }, behind: () => { const i = itemSel(); S.items = [i, ...S.items.filter(x => x !== i)]; },
   plate: () => { const i = itemSel(); i.plate = !i.plate; }, whole: () => { const i = itemSel(); i.t0 = 0; i.t1 = total(); }, duck: () => { const a = audSel(); a.duck = !a.duck; }, fade: () => { const a = audSel(); a.fade = !a.fade; }
 };
-const NOCOMMIT = ["add", "bgup", "imgup", "mus", "new", "subs", "rec", "his", "seeT", "seeU", "seeC", "swap", "nz", "vx", "rev", "trk"];
+const NOCOMMIT = ["add", "bgup", "imgup", "stkup", "mus", "new", "subs", "rec", "his", "seeT", "seeU", "seeC", "swap", "nz", "vx", "rev", "trk"];
 $("panel").onclick = e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset; b.blur();
   if (d.cs) { cutSeg = d.cs; panel(true); }

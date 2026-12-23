@@ -2,9 +2,9 @@
 <html lang="es"><head><meta charset="utf-8">
 <title>Retazo</title>
 <meta name="claude:search" content="Editor de video en el navegador, en español. Se graba con teleprompter, se suben tomas o se crea una historia animada a partir de un tema o guion, con personajes dibujados o subidos por la persona y voz automática, propia o de otra herramienta, se cortan y unen en una línea de tiempo con regla de cinta métrica, se quita el fondo, se ponen fondos de marca, títulos con efectos, transiciones, sonidos, stickers, fotos y videos superpuestos, subtítulos, logo y música, y se descarga un MP4 vertical para Reels y TikTok. Aspecto claro en tonos pastel: lavanda, rosa y salvia. Video editor.">
-<link rel="manifest" href="manifest.webmanifest?v=14">
-<link rel="icon" href="icono-192.png?v=14">
-<link rel="apple-touch-icon" href="icono-192.png?v=14">
+<link rel="manifest" href="manifest.webmanifest?v=16">
+<link rel="icon" href="icono-192.png?v=16">
+<link rel="apple-touch-icon" href="icono-192.png?v=16">
 <meta name="theme-color" content="#faf5fc">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -163,6 +163,7 @@ body.empty #time{display:none}body.empty{grid-template:"top" auto "stage" minmax
 </style>
 <dialog id="rec" aria-label="Grabar con teleprompter"><section id="rset">
 <div class="row" style="align-items:center"><h2>Grabar</h2><button id="rx" style="flex:none">Volver al editor</button></div>
+<div class="seg" id="rplan" role="group" aria-label="Plano" hidden></div>
 <div class="seg" id="rtabs" style="grid-template-columns:repeat(3,1fr)"><button data-r="guion">Guion</button><button data-r="fondo">Fondo</button><button data-r="look">Retoque</button></div>
 <div class="rp" id="rp-guion"><label><span>Tu guion</span><textarea id="rtxt" rows="6" placeholder="Pega o escribe lo que vas a decir"></textarea></label>
 <label><span>Velocidad<b id="v-rs"></b></span><input type="range" id="rs" min="50" max="240" step="5" value="130"></label>
@@ -188,13 +189,14 @@ body.empty #time{display:none}body.empty{grid-template:"top" auto "stage" minmax
 <dialog id="dlg"></dialog>
 <input type="file" id="file" multiple hidden>
 <script src="mediabunny.min.js"></script>
-<script src="motor.js?v=14"></script>
-<script src="efectos.js?v=14"></script>
-<script src="stickers.js?v=14"></script>
-<script src="toma.js?v=14"></script>
-<script src="dibujo.js?v=14"></script>
-<script src="biblio.js?v=14"></script>
-<script src="app.js?v=14"></script>
-<script src="grabar.js?v=14"></script>
-<script src="historia.js?v=14"></script>
+<script src="motor.js?v=16"></script>
+<script src="gif.js?v=16"></script>
+<script src="efectos.js?v=16"></script>
+<script src="stickers.js?v=16"></script>
+<script src="toma.js?v=16"></script>
+<script src="dibujo.js?v=16"></script>
+<script src="biblio.js?v=16"></script>
+<script src="app.js?v=16"></script>
+<script src="grabar.js?v=16"></script>
+<script src="historia.js?v=16"></script>
 </body></html>

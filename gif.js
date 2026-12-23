@@ -1,0 +1,26 @@
+"use strict";
+/* Imágenes que se mueven: GIF en cualquier navegador; WebP y PNG animados donde el navegador lo permite. */
+const gifTam = (w, h, n) => Math.min(1, 640 / Math.max(w, h), Math.sqrt(48e6 / Math.max(1, w * h * n)));      // cuida la memoria del celular
+function gifLee(buf) {                              // lector propio de GIF: entrega los cuadros ya compuestos
+  const b = new Uint8Array(buf), d = new DataView(buf); if (String.fromCharCode(...b.subarray(0, 3)) !== "GIF") return null; const W = d.getUint16(6, true), H = d.getUint16(8, true); let p = 13, gct = null; if (b[10] & 128) { const n = 3 << (b[10] & 7) + 1; gct = b.subarray(p, p + n); p += n; }
+  const skip = q => { while (b[q]) q += b[q] + 1; return q + 1; }; let total = 0; for (let q = p; q < b.length;) { if (b[q] === 0x21) q = skip(q + 2); else if (b[q] === 0x2c) { total++; const f = b[q + 9]; q = skip(q + 10 + (f & 128 ? 3 << (f & 7) + 1 : 0) + 1); } else break; } if (total < 2 || !W || !H) return null;
+  const k = gifTam(W, H, total), full = document.createElement("canvas"); full.width = W; full.height = H; const g = full.getContext("2d", { willReadFrequently: true }), img = g.createImageData(W, H), px = img.data, out = []; let gc = { ms: 100, tr: -1, disp: 0 }, t = 0;
+  while (p < b.length && out.length < 600) {
+    if (b[p] === 0x21) { if (b[p + 1] === 0xf9) { const f = b[p + 3], c = d.getUint16(p + 4, true) * 10; gc = { ms: c < 20 ? 100 : c, tr: f & 1 ? b[p + 6] : -1, disp: f >> 2 & 7 }; } p = skip(p + 2); continue; }
+    if (b[p] !== 0x2c) break; const x0 = d.getUint16(p + 1, true), y0 = d.getUint16(p + 3, true), w = d.getUint16(p + 5, true), h = d.getUint16(p + 7, true), f = b[p + 9]; p += 10; let ct = gct; if (f & 128) { const n = 3 << (f & 7) + 1; ct = b.subarray(p, p + n); p += n; }
+    const min = b[p++], end = skip(p), old = gc.disp === 3 ? px.slice() : null, N = w * h, idx = new Uint8Array(N), pre = new Uint16Array(4096), suf = new Uint8Array(4096), st = new Uint8Array(4097), clr = 1 << min; let sz = min + 1, next = clr + 2, prev = -1, first = 0, bits = 0, acc = 0, o = 0, left = 0; for (let i = 0; i < clr; i++) suf[i] = i;
+    while (o < N && p < end) { while (bits < sz && p < end) { if (!left) { left = b[p++]; if (!left) { p = end; break; } } acc |= b[p++] << bits; bits += 8; left--; } if (bits < sz) break; let c = acc & (1 << sz) - 1; acc >>= sz; bits -= sz; if (c === clr) { sz = min + 1; next = clr + 2; prev = -1; continue; } if (c === clr + 1) break; const inc = c; let sp = 0; if (c >= next) { if (prev < 0) break; st[sp++] = first; c = prev; } while (c >= clr) { st[sp++] = suf[c]; c = pre[c]; } first = suf[c]; st[sp++] = first; if (prev >= 0 && next < 4096) { pre[next] = prev; suf[next] = first; next++; if (next === 1 << sz && sz < 12) sz++; } prev = inc; while (sp && o < N) idx[o++] = st[--sp]; }
+    p = end; const rows = []; if (f & 64) for (const [a, s] of [[0, 8], [4, 8], [2, 4], [1, 2]]) for (let y = a; y < h; y += s) rows.push(y);
+    for (let r = 0; r < h; r++) { const y = (f & 64 ? rows[r] : r) + y0; if (y >= H) continue; for (let x = 0; x < w; x++) { const c = idx[r * w + x]; if (c === gc.tr || x + x0 >= W || r * w + x >= o) continue; const i = (y * W + x + x0) * 4; px[i] = ct[c * 3]; px[i + 1] = ct[c * 3 + 1]; px[i + 2] = ct[c * 3 + 2]; px[i + 3] = 255; } }
+    g.putImageData(img, 0, 0); const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k)); c.getContext("2d").drawImage(full, 0, 0, c.width, c.height); out.push({ c, t }); t += gc.ms / 1000;
+    if (gc.disp === 2) for (let y = y0; y < Math.min(H, y0 + h); y++) px.fill(0, (y * W + x0) * 4, (y * W + Math.min(W, x0 + w)) * 4); if (old) px.set(old); gc = { ms: 100, tr: -1, disp: 0 };
+  }
+  return out.length > 1 ? { f: out, dur: t } : null;
+}
+async function gifCarga(m) {
+  const ext = m.name.split(".").pop().toLowerCase(), gif = m.file.type === "image/gif" || ext === "gif"; if (gif) return gifLee(await m.file.arrayBuffer());
+  const type = m.file.type || "image/" + ext; if (!["image/webp", "image/png", "image/apng"].includes(type) || !window.ImageDecoder || !await ImageDecoder.isTypeSupported(type)) return null;
+  const D = new ImageDecoder({ data: await m.file.arrayBuffer(), type }); try { await D.tracks.ready; await D.completed; const n = Math.min(600, D.tracks.selectedTrack?.frameCount || 1); if (n < 2) return null; const out = []; let t = 0; for (let i = 0; i < n; i++) { const { image: v } = await D.decode({ frameIndex: i }), k = gifTam(v.displayWidth, v.displayHeight, n), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(v.displayWidth * k)); c.height = Math.max(1, Math.round(v.displayHeight * k)); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); out.push({ c, t }); t += (v.duration || 1e5) / 1e6; v.close(); } return { f: out, dur: t }; } finally { D.close(); }
+}
+/* El cuadro que toca en este instante; se repite hasta que el sticker termina. */
+function gifEn(m, t) { const A = m?.gif; if (!A) return null; const q = Math.max(0, t + 1e-4) % A.dur; let a = 0, z = A.f.length - 1; while (a < z) { const k = a + z + 1 >> 1; if (A.f[k].t <= q) a = k; else z = k - 1; } return A.f[a].c; }
