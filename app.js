@@ -177,7 +177,8 @@ $("lanes").onpointerdown = e => {
     if (c) { const m = media.get(c.m), max = m.kind === "image" ? 60 : m.dur; if (edge === "l") c.a = clamp(c.a + d * c.speed, 0, c.b - .1); else if (edge === "r") c.b = clamp(c.b + d * c.speed, c.a + .1, max); else { const n = document.querySelector(`.b[data-id="${id}"]`); n.classList.add("drag"); n.style.transform = `translateX(${q.clientX - X}px)`; return; } }
     if (o) { if (edge === "l") { const t = clamp(snap(o.t0 + d), isVid(o) ? Math.max(0, o.t0 - (o.off || 0)) : 0, o.t1 - .1); if (isVid(o)) o.off = (o.off || 0) + t - o.t0; o.t0 = t; } else if (edge === "r") o.t1 = Math.max(o.t0 + .1, snap(o.t1 + d)); else { const w = o.t1 - o.t0; o.t0 = Math.max(0, snap(o.t0 + d)); o.t1 = o.t0 + w; } }
     if (a) { if (edge === "l") { const k = clamp(d, -Math.min(a.a, a.t0), a.b - a.a - .2); a.a += k; a.t0 += k; } else if (edge === "r") a.b = clamp(a.b + d, a.a + .2, media.get(a.m).dur); else a.t0 = Math.max(0, snap(a.t0 + d)); }
-    timeline(); redraw();
+    timeline(); if (c && edge) { const o = layout().find(o => o.c.id === id), o0 = L0.find(o => o.c.id === id), dx = edge === "l" ? (o0.t1 - o.t1) * pps : 0; if (dx) { let on = false; for (const n of $("lanes").querySelectorAll(".lane.v > *")) { if (n.dataset.id === id) on = true; if (on) n.style.transform = `translateX(${dx}px)${n.classList.contains("x") ? " rotate(45deg)" : n.classList.contains("oj") ? " translateX(-50%)" : ""}`; } } T = clamp(edge === "l" ? o.t0 : o.t1 - .04, 0, total()); headAt(); }      // el lado contrario al dedo se queda quieto y se ve el cuadro donde queda el corte
+    redraw();
   };
   const up = q => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); if (!mv) return;
     const c = clipSel(); if (c && !edge) { const o = L0.find(o => o.c.id === id), mid = (o.t0 + o.t1) / 2 + (q.clientX - X) / pps; const rest = L0.filter(o => o.c.id !== id), at = rest.filter(o => (o.t0 + o.t1) / 2 < mid).length; S.clips.splice(S.clips.indexOf(c), 1); S.clips.splice(at, 0, c); } commit(); };
@@ -191,6 +192,13 @@ function split() {
 }
 /* Ocultar: el pedazo sale del video, pero queda guardado detrás de un ojito en la tira. */
 const ocs = () => S.oc ||= [];
+/* Pregunta qué ocultar: todo el pedazo, o lo que está a un lado del hilo rosa. */
+function hideAsk() {
+  if (playing) stop(); const L = layout(), at = o => o && T > o.t0 + .1 && T < o.t1 - .1; let o = L.find(o => o.c.id === sel); if (!at(o)) { const q = L.find(at); if (q && !o) o = q; } if (!o) return toast("Toca primero el pedazo que quieres arreglar."); const ok = at(o), D = $("dlg"), b = (id, t, n, on) => `<button id="${id}" class="hq" ${on ? "" : "disabled"}><b>${t}</b><span>${n}</span></button>`; if (sel !== o.c.id) select(o.c.id, false);
+  D.innerHTML = `<h2>¿Qué quieres ocultar?</h2>${b("hqr", "Lo de la derecha del hilo rosa", ok ? `Se esconden ${(o.t1 - T).toFixed(1)} s del final de esta toma` : "Pon primero el hilo rosa dentro de esta toma", ok)}${b("hql", "Lo de la izquierda del hilo rosa", ok ? `Se esconden ${(T - o.t0).toFixed(1)} s del comienzo de esta toma` : "Pon primero el hilo rosa dentro de esta toma", ok)}${b("hqa", "Este pedazo completo", S.clips.length > 1 ? "Queda guardado detrás de un ojito" : "Es tu única toma: divídela primero", S.clips.length > 1)}<div class="row"><button id="xno">Cancelar</button></div>`;
+  const side = k => () => { D.close(); const c = clipSel(), p = c.a + (T - o.t0) * c.speed; c[k] = p; tab = "cut"; if (k === "a") T = o.t0; commit(); if (k === "b") seek(layout().find(x => x.c.id === c.id).t1 - .04); toast("Oculto, no borrado. Para recuperarlo, arrastra ese borde hacia afuera o usa Deshacer."); };
+  $("hqr").onclick = side("b"); $("hql").onclick = side("a"); $("hqa").onclick = () => { D.close(); hide(); }; $("xno").onclick = () => D.close(); D.showModal();
+}
 function hide() {
   const c = clipSel(); if (!c) return toast("Toca primero el pedazo que quieres ocultar."); if (S.clips.length < 2) return toast("Es la única toma. Divídela primero y oculta solo un pedazo."); const i = S.clips.indexOf(c), prev = S.clips[i - 1]?.id || "";
   for (const o of ocs()) if (o.tras === c.id) o.tras = prev; const at = S.oc.findIndex(o => o.tras === prev); S.oc.splice(at < 0 ? S.oc.length : at + S.oc.filter(o => o.tras === prev && o.i <= i).length, 0, { c, tras: prev, i }); S.clips.splice(i, 1); sel = null; T = clamp(layout()[i]?.t0 ?? total(), 0, total()); commit(); toast("Oculto. Toca el ojito en la tira para volver a mostrarlo.");
@@ -386,7 +394,7 @@ $("export").onclick = () => {
 };
 
 /* ---------- Botones y arranque ---------- */
-$("play").innerHTML = ICON.p; $("play").onclick = () => playing ? stop() : play(); $("split").onclick = split; $("hid").onclick = hide; $("swp").onclick = swapPick; $("del").onclick = del; $("dup").onclick = dup; $("mvl").onclick = () => shift(-1); $("mvr").onclick = () => shift(1);
+$("play").innerHTML = ICON.p; $("play").onclick = () => playing ? stop() : play(); $("split").onclick = split; $("hid").onclick = hideAsk; $("swp").onclick = swapPick; $("del").onclick = del; $("dup").onclick = dup; $("mvl").onclick = () => shift(-1); $("mvr").onclick = () => shift(1);
 $("undo").onclick = () => go(-1); $("redo").onclick = () => go(1); $("first").onclick = DO.add; $("first2").onclick = DO.rec; $("fmt").onchange = e => { S.fmt = e.target.value; commit(); };
 $("zoom").oninput = e => { pps = +e.target.value; timeline(); };
 addEventListener("keydown", e => {
