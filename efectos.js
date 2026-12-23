@@ -7,7 +7,7 @@ const EX = { none: "Corte", fade: "Se desvanece", up: "Sube", zoom: "Se encoge",
 const FX = { none: "Nada", spark: "Destellos", confetti: "Confeti", mark: "Marcador", under: "Subrayado" };
 const TR = { none: "Corte", mix: "Mezcla", black: "A negro", flash: "Destello", slide: "Deslizar", push: "Hacia arriba", zoom: "Zoom", spin: "Giro", circle: "Círculo", blinds: "Persianas", glitch: "Interferencia", cut: "Tijera", magic: "Varita" };
 const TRSND = { flash: "flash", slide: "fiu", push: "fiu", zoom: "fiu", spin: "rafaga", circle: "pop", blinds: "papel", glitch: "error", cut: "tijera", magic: "varita" };
-const CFX = { none: "Ninguno", slow: "Acercar lento", punch: "Golpe de zoom", shake: "Temblor", flash: "Destello", spark: "Destellos", vig: "Bordes oscuros", bw: "Blanco y negro", old: "Película antigua" };
+const CFX = { none: "Ninguno", slow: "Acercar lento", out: "Alejar lento", pan: "Pasear", punch: "Golpe de zoom", shake: "Temblor", flash: "Destello", spark: "Destellos", vig: "Bordes oscuros", bw: "Blanco y negro", old: "Película antigua" };
 const SND = { varita: "Varita mágica", mazo: "Mazo de juez", pop: "Pop", clic: "Clic", campana: "Campanita", exito: "Éxito", error: "Error", golpe: "Golpe grave", fiu: "Fiu", rafaga: "Ráfaga", flash: "Destello", suspenso: "Suspenso", teclas: "Teclas", tijera: "Tijera", papel: "Papel" };
 const PRESETS = {
   Varita: { an: "letters", lp: "none", ex: "fade", fx: "spark", snd: "varita" }, Veredicto: { an: "stamp", lp: "none", ex: "fade", fx: "none", snd: "mazo" },
@@ -103,7 +103,7 @@ function drawText(g, it, W, H, t) {
 
 /* ---------- Efectos sobre la toma ---------- */
 const clipLook = c => c.fx === "bw" ? { ...c, sa: -1, co: c.co + .15 } : c.fx === "old" ? { ...c, sa: -.75, te: c.te + .9, co: c.co + .1 } : c;
-function clipMove(c, p, d) { if (c.fx === "slow") return [1 + .16 * p / Math.max(d, .1), 0, 0]; if (c.fx === "punch") return [1 + .28 * Math.exp(-p * 7), 0, 0]; if (c.fx === "shake") { const k = Math.floor(p * 24); return [1.05, (hash(k) - .5) * .022, (hash(k + 60) - .5) * .016]; } return [1, 0, 0]; }
+function clipMove(c, p, d) { if (c.fx === "slow") return [1 + .16 * p / Math.max(d, .1), 0, 0]; const q = p / Math.max(d, .1); if (c.fx === "out") return [1.16 - .16 * q, 0, 0]; if (c.fx === "pan") return [1.16, .06 - .12 * q, 0]; if (c.fx === "punch") return [1 + .28 * Math.exp(-p * 7), 0, 0]; if (c.fx === "shake") { const k = Math.floor(p * 24); return [1.05, (hash(k) - .5) * .022, (hash(k + 60) - .5) * .016]; } return [1, 0, 0]; }
 function clipOver(g, c, W, H, p) {
   if (c.fx === "flash" && p < .4) { g.fillStyle = `rgba(255,255,255,${(1 - p / .4) ** 2})`; g.fillRect(0, 0, W, H); }
   if (c.fx === "vig" || c.fx === "old") { const q = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.hypot(W, H) * .55); q.addColorStop(0, "#0000"); q.addColorStop(1, "#000c"); g.fillStyle = q; g.fillRect(0, 0, W, H); }

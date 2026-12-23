@@ -233,6 +233,7 @@ function speech(m, a, b, minGap, sens) {
   return out.filter(x => x[1] - x[0] > .06).map(([x, y]) => [Math.max(a, x - .09), Math.min(b, y + .14)]);
 }
 function voiceAt(t, L = layout()) {
+  for (const a of S.audio) if (a.voz && t >= a.t0 && t < a.t0 + a.b - a.a) { const r = media.get(a.m)?.rms, i = Math.round((a.a + t - a.t0) / STEP); let x = 0; if (r) for (let j = i - 12; j < i + 12; j++) x = Math.max(x, r[j] || 0); if (x * a.vol > .02) return true; }
   for (const o of L) if (t >= o.t0 && t < o.t1) { const m = media.get(o.c.m), r = m?.rms; if (r?.length) { const i = Math.round((o.c.a + (t - o.t0) * o.c.speed) / STEP); let x = 0; for (let j = i - 12; j < i + 12; j++) x = Math.max(x, r[j] || 0); return x * o.c.vol > .02; } }
   return false;
 }
@@ -292,7 +293,7 @@ async function exportVideo(short, fps, say, stop, best = true) {
   for (const i of S.items) if (i.k === "img" && !isVid(i)) await image(media.get(i.m)?.url || i.url).ready; else if (STKF[i.s]) await image(stkUri(i.s, i.c1)).ready;
   document.fonts.load('800 40px "Nunito"').catch(() => {});
   const oldMode = Seg.mode; Seg.mode = best ? "export" : "fast"; if (best && [...S.clips, ...S.items].some(c => c.rm === "auto")) { say("Preparando el recorte fino…"); await Seg.loadFine(); }
-  if (S.audio.some(a => a.duck)) for (const c of S.clips) await analyse(media.get(c.m));
+  if (S.audio.some(a => a.duck)) for (const c of [...S.clips, ...S.audio.filter(a => a.voz)]) await analyse(media.get(c.m));
   const sound = await mixAudio(T, say);
   const out = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: "in-memory" }), target: new M.BufferTarget() });
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H; const g = cv.getContext("2d");
@@ -315,7 +316,7 @@ async function exportVideo(short, fps, say, stop, best = true) {
   };
   const active = (o, t) => t >= o.t0 && (t < o.t1 || o === L[L.length - 1]), OV = S.items.filter(isVid).map(i => ({ c: overClip(i), t0: i.t0, t1: i.t1 })), who = id => L.find(o => o.c.id === id) || OV.find(o => o.c.id === id);
   const open = async o => {
-    const m = media.get(o.c.m); if (m.kind === "image") { const im = image(m.url); await im.ready; return async () => ({ img: im, w: im.naturalWidth, h: im.naturalHeight }); }
+    const m = media.get(o.c.m); if (o.c.dib) return async st => dibFrame(o.c, st, k); if (m.kind === "image") { const im = image(m.url); await im.ready; return async () => ({ img: im, w: im.naturalWidth, h: im.naturalHeight }); }
     const ts = []; for (let i = 0; i < N; i++) { const t = i / fps; if (active(o, t)) ts.push(clamp(o.c.a + (t - o.t0) * o.c.speed, o.c.a, o.c.b - (o.i == null ? .03 : 0))); }
     return reader(m, ts);
   };

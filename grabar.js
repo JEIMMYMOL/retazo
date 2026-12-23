@@ -22,9 +22,9 @@ async function camOn() {
   bar(); cancelAnimationFrame(wasRaf); let t0 = performance.now(); const loop = n => { if (!R.open || !cam) return; roll(Math.min(.1, (n - t0) / 1000)); t0 = n; paintRec(n); wasRaf = requestAnimationFrame(loop); }; wasRaf = requestAnimationFrame(loop);
 }
 /* Fondo y retoque: se ven en vivo y quedan como ajustes de la toma; la grabación original no se altera. */
-const RL0 = { rm: "none", fit: "cover", bg: null, sk: 0, lu: 0, sh: 0, te: 0 }; let RL = { ...RL0 }, rtab = "guion", drawing = false, drawn = 0;
+const RL0 = { rm: "none", fit: "cover", bg: null, sk: 0, lu: 0, sh: 0, te: 0, scale: 1, x: 0, y: 0 }; let RL = { ...RL0 }, rtab = "guion", drawing = false, drawn = 0;
 try { RL = { ...RL0, ...JSON.parse(localStorage.getItem("retazo-retoque") || "{}") }; } catch {}
-const looking = () => RL.bg || RL.sk || RL.lu || RL.sh || RL.te;
+const moved = () => RL.scale !== 1 || RL.x || RL.y, looking = () => moved() || RL.bg || RL.sk || RL.lu || RL.sh || RL.te;
 const goneBg = () => { if (RL.bg && ["img", "vid"].includes(RL.bg.k) && !bgDef(RL.bg) && !media.has(RL.bg.v)) Object.assign(RL, { bg: null, rm: "none", fit: "cover" }); };
 function look(o) { Object.assign(RL, o); try { localStorage.setItem("retazo-retoque", JSON.stringify(RL)); } catch {} }
 function recBg(b) {
@@ -41,10 +41,21 @@ $("rset").onclick = e => { const b = e.target.closest("button"), d = b?.dataset;
   if (d.r) { rtab = d.r; $("rset").scrollTop = 0; } else if (d.rb === "up") return pick("image/*,video/*", "recbg"); else if (d.rb) return recBg(d.rb === "blur" ? { k: "blur" } : null); else if (d.rbg) return recBg(media.has(d.rbg) ? bgOf(d.rbg) : { k: "img", v: d.rbg }); else if (d.rcol) return recBg({ k: "color", v: d.rcol });
   else if (d.rm) { look(d.rm === "auto" ? { rm: "auto", fit: "cover" } : { rm: "none", fit: "frame" }); if (d.rm === "auto") return recBg(RL.bg); } else if (d.rlook) look(LOOKS[d.rlook]); else return; rpanel(); };
 $("rp-look").oninput = e => { const x = e.target; look({ [x.dataset.k]: +x.value }); $("rp-look").querySelector(`[data-v="${x.dataset.k}"]`).textContent = show(+x.value, "%"); };
+/* Tamaño y lugar dentro del video: dos dedos, rueda o botones. La cámara se ve en espejo, así que al usar la toma se corrige el lado. */
+const isMir = () => $("rm").checked && facing === "user"; let takeMir = false;
+const encuadre = () => takeMir && RL.x ? RL.rm === "auto" && RL.bg ? { flip: true } : { flip: false, x: -RL.x } : { flip: false };
+function zoomRec(s, dx = 0, dy = 0) { s = clamp(s, .3, 3); if (Math.abs(s - 1) < .015) s = 1; const y = RL.y + dy + (RL.rm === "auto" && RL.bg ? (Math.min(RL.scale, 1) - Math.min(s, 1)) / 2 : 0); look({ scale: s, x: clamp(RL.x + dx, -.8, .8), y: clamp(y, -.8, .8) }); $("rz0").textContent = Math.round(s * 100) + " %"; }   // recortada, los pies o el torso siguen pegados abajo
+const zLock = () => !!recd || !cam && !take, fing = new Map(); let gst = null;
+const gest = () => { const P = [...fing.values()], c = P.reduce((a, p) => [a[0] + p[0] / P.length, a[1] + p[1] / P.length], [0, 0]); return { n: P.length, c, d: P.length > 1 ? Math.hypot(P[0][0] - P[1][0], P[0][1] - P[1][1]) : 0 }; };
+$("rview").addEventListener("pointerdown", e => { if (e.target.closest("button") || !$("rinfo").hidden) return; fing.set(e.pointerId, [e.clientX, e.clientY]); if (fing.size === 2) { if (recd) toast("El tamaño se cambia antes de grabar o al terminar.", 2500); $("ptext").onpointermove = null; e.stopPropagation(); } gst = gest(); if (fing.size === 1 && !e.target.closest("#ptext")) try { $("rview").setPointerCapture(e.pointerId); } catch {} }, true);
+$("rview").addEventListener("pointermove", e => { if (!fing.has(e.pointerId)) return; fing.set(e.pointerId, [e.clientX, e.clientY]); if (zLock() || fing.size > 2 || fing.size === 1 && (e.target.closest("#ptext") || gst.multi)) return; const q = gest(), b = $("rbox").getBoundingClientRect(); if (q.n !== gst.n) { gst = q; return; } zoomRec(q.n > 1 && gst.d > 10 ? RL.scale * q.d / gst.d : RL.scale, (q.c[0] - gst.c[0]) / b.width, (q.c[1] - gst.c[1]) / b.height); gst = q; }, true);
+for (const t of ["pointerup", "pointercancel"]) addEventListener(t, e => { if (!fing.delete(e.pointerId)) return; gst = { ...gest(), multi: fing.size > 0 }; }, true);
+$("rview").addEventListener("wheel", e => { if (zLock()) return; e.preventDefault(); zoomRec(RL.scale * Math.exp(-e.deltaY * .0012)); }, { passive: false });
+$("rzm").onclick = () => zoomRec(RL.scale - .1); $("rzp").onclick = () => zoomRec(RL.scale + .1); $("rz0").onclick = () => { look({ scale: 1, x: 0, y: 0 }); zoomRec(1); };
 async function paintRec(now) {
   const C = $("rcv"), on = !!looking(); C.hidden = !on || !cam && !take; if (C.hidden || drawing || recd && now - drawn < 60) return; drawing = true; drawn = now;   // mientras graba dibuja menos, para no quitarle fuerza a la grabación
   try { const v = take ? $("rplay") : $("rcam"), [w, h] = SIZES[S.fmt], k = 540 / Math.min(w, h); if (C.width !== w * k || C.height !== h * k) { C.width = w * k; C.height = h * k; }
-    if (v.readyState >= 2 && v.videoWidth) { Seg.mode = "live"; back.width = C.width; back.height = C.height; await drawClip(back.getContext("2d"), { ...newClip({ id: "cam", dur: 1 }), ...RL, bg: RL.bg || { k: "color", v: "#000000" }, id: "cam", flip: !take && $("rm").checked && facing === "user" }, { img: v, w: v.videoWidth, h: v.videoHeight }, C.width, C.height, now / 1000, { t0: 0, t1: 1e9 }); C.getContext("2d").drawImage(back, 0, 0); } } catch (e) { console.error(e); } finally { drawing = false; }
+    if (v.readyState >= 2 && v.videoWidth) { Seg.mode = "live"; back.width = C.width; back.height = C.height; await drawClip(back.getContext("2d"), { ...newClip({ id: "cam", dur: 1 }), ...RL, bg: RL.bg || { k: "blur" }, id: "cam", ...(take ? encuadre() : { flip: isMir() }) }, { img: v, w: v.videoWidth, h: v.videoHeight }, C.width, C.height, now / 1000, { t0: 0, t1: 1e9 }); C.getContext("2d").drawImage(back, 0, 0); } } catch (e) { console.error(e); } finally { drawing = false; }
 }
 const mirror = () => $("rcam").classList.toggle("mir", $("rm").checked && facing === "user");
 function fitRec() { const V = $("rview"), [w, h] = SIZES[S.fmt], a = Math.min((V.clientWidth - 16) / w, (V.clientHeight - 16) / h); $("rbox").style.width = w * a + "px"; $("rbox").style.height = h * a + "px"; place(); }
@@ -52,24 +63,33 @@ function prompter() { $("pin").textContent = script || "Aquí verás tu guion mi
 function place() { const h = $("pin").offsetHeight; pos = clamp(pos, 0, h); $("pin").style.transform = `translateY(${$("ptext").clientHeight * .3 - pos}px)`; }
 function roll(dt) {
   if (meter) { meter.a.getFloatTimeDomainData(meter.d); let s = 0; for (const x of meter.d) s += x * x; const v = Math.sqrt(s / 1024); meter.lo += (v - meter.lo) * (v < meter.lo ? .2 : .002); hush = v > Math.max(.008, meter.lo * 2.2) ? 0 : hush + dt; }
-  if (recd) $("rlive").textContent = "Grabando " + fmtT((performance.now() - liveAt) / 1000);
+  if (recd) $("rlive").textContent = (recd.state === "paused" ? "En pausa " : "Grabando ") + fmtT(recSecs());
   if (!scrolling || $("rv").checked && meter && hush > .45) return;      // espera si haces una pausa
   const n = script.trim().split(/\s+/).length; pos += dt * $("pin").offsetHeight / (n / $("rs").value * 60); place();
 }
 function bar() {
+  $("rz").hidden = zLock(); $("rz0").textContent = Math.round(RL.scale * 100) + " %";
   const B = $("rbar");
   if (take) { B.innerHTML = `<button id="b1">Repetir</button><button id="b2">Usar y grabar otra</button><button class="go" id="b3">Usar esta toma</button>`; $("b1").onclick = () => { dropTake(); pos = pos0; place(); bar(); }; $("b2").onclick = async () => { await useTake(); place(); bar(); }; $("b3").onclick = async () => { await useTake(); closeRec(); }; return; }
-  B.innerHTML = recd ? `<button id="rgo" class="live" aria-label="Terminar de grabar"></button>` : `<button id="b1">Guion al inicio</button><button id="rgo" aria-label="Grabar" ${cam ? "" : "disabled"}></button><button id="b2" ${cam ? "" : "disabled"}>Cambiar cámara</button>`;
-  $("rgo").onclick = recd ? recStop : recStart; if (!recd) { $("b1").onclick = () => { pos = 0; place(); }; $("b2").onclick = () => { facing = facing === "user" ? "environment" : "user"; camOn(); }; }
+  const pz = recd?.state === "paused"; B.innerHTML = recd ? `<button id="rgo" class="${pz ? "" : "paus"}" aria-label="${pz ? "Seguir grabando" : "Pausar"}" title="${pz ? "Seguir grabando" : "Pausar"}" ${going ? "disabled" : ""}></button><button class="go" id="rend">Terminar</button><span id="rtip">${pz ? "Toca el botón rojo para seguir" : "Toca el botón rojo para pausar"}</span>` : `<button id="b1">Guion al inicio</button><button id="rgo" aria-label="Grabar" ${cam ? "" : "disabled"}></button><button id="b2" ${cam ? "" : "disabled"}>Cambiar cámara</button>`;
+  $("rgo").onclick = recd ? pz ? recMore : recPause : recStart; if (recd) $("rend").onclick = recStop; if (!recd) { $("b1").onclick = () => { pos = 0; place(); }; $("b2").onclick = () => { facing = facing === "user" ? "environment" : "user"; camOn(); }; }
 }
-async function useTake() { const f = take; dropTake(); if (!f) return; const { bg, ...q } = RL, l = looking() ? { ...q } : {}; if (looking() && bg && JSON.stringify(bg) !== JSON.stringify(S.bg)) { if (S.clips.length) l.bg = bg; else S.bg = bg; } await addFiles([f], null, l); }
+async function useTake() { const f = take; dropTake(); if (!f) return; const { bg, ...q } = RL, l = looking() ? { ...q, ...encuadre() } : {}; if (!bg && moved()) l.bg = { k: "blur" }; if (looking() && bg && JSON.stringify(bg) !== JSON.stringify(S.bg)) { if (S.clips.length) l.bg = bg; else S.bg = bg; } await addFiles([f], null, l); }
+/* Pausar y seguir: el tiempo en pausa no entra al video y todo queda en una sola toma. */
+let held = 0, going = false; const recSecs = () => (held + (recd?.state === "recording" ? performance.now() - liveAt : 0)) / 1000;
+function recPause() { if (recd?.state !== "recording") return; held += performance.now() - liveAt; recd.pause(); scrolling = false; bar(); }
+async function recMore() {
+  if (recd?.state !== "paused" || going) return; const r = recd; going = true; bar(); $("rcount").hidden = false;
+  for (const n of [3, 2, 1]) { $("rcount").textContent = n; await new Promise(q => setTimeout(q, 700)); if (recd !== r || r.state !== "paused") break; }
+  $("rcount").hidden = true; going = false; if (recd !== r || r.state !== "paused") return; r.resume(); liveAt = performance.now(); hush = 0; scrolling = !!script.trim(); bar();
+}
 async function recStart() {
   $("rgo").disabled = true; R.classList.add("live"); rpanel(); fitRec(); $("rcount").hidden = false;
   for (const n of [3, 2, 1]) { $("rcount").textContent = n; await new Promise(r => setTimeout(r, 800)); if (!cam || !R.open) { $("rcount").hidden = true; R.classList.remove("live"); return; } }
   $("rcount").hidden = true; const type = ["video/mp4;codecs=avc1.42E028,mp4a.40.2", "video/mp4", "video/webm;codecs=vp8,opus", "video/webm"].find(t => window.MediaRecorder?.isTypeSupported(t)), parts = [];
   try { recd = new MediaRecorder(cam, { mimeType: type, videoBitsPerSecond: 9e6, audioBitsPerSecond: 16e4 }); recd.ondataavailable = e => e.data.size && parts.push(e.data); recd.onstop = () => done(parts, type); recd.start(1000); }
   catch { recd = null; R.classList.remove("live"); toast("Este navegador no pudo grabar."); camOff(); info("Este navegador no pudo grabar. Prueba en Chrome."); return bar(); }
-  pos0 = pos; liveAt = performance.now(); scrolling = !!script.trim(); hush = 0; $("rlive").hidden = false; bar();
+  pos0 = pos; takeMir = isMir(); held = 0; going = false; liveAt = performance.now(); scrolling = !!script.trim(); hush = 0; $("rlive").hidden = false; bar();
 }
 function recStop() { scrolling = false; if (recd?.state !== "inactive") recd?.stop(); }
 function done(parts, type) {

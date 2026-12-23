@@ -6,7 +6,7 @@ const mob = () => innerWidth < 900;
 const fmtT = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const clipSel = () => S.clips.find(c => c.id === sel), itemSel = () => S.items.find(i => i.id === sel), audSel = () => S.audio.find(a => a.id === sel);
-let msgT; const toast = (s, ms = 3500) => { const m = $("msg"); ($("rec").open ? $("rview") : $("stage")).append(m); m.textContent = s; m.hidden = false; clearTimeout(msgT); if (ms) msgT = setTimeout(() => m.hidden = true, ms); };
+let msgT; const toast = (s, ms = 3500) => { const m = $("msg"); ($("his").open ? $("his") : $("rec").open ? $("rview") : $("stage")).append(m); m.textContent = s; m.hidden = false; clearTimeout(msgT); if (ms) msgT = setTimeout(() => m.hidden = true, ms); };
 
 /* ---------- Guardado en este navegador y deshacer ---------- */
 const DB = new Promise(r => { try { const q = indexedDB.open("retazo", 1); q.onupgradeneeded = () => { q.result.createObjectStore("media", { keyPath: "id" }); q.result.createObjectStore("kv"); }; q.onsuccess = () => r(q.result); q.onerror = () => r(null); } catch { r(null); } });
@@ -27,12 +27,13 @@ async function addFiles(files, onto, look) {
     const ext = f.name.split(".").pop().toLowerCase();
     const kind = f.type.startsWith("video") || ["mov", "mp4", "webm", "m4v"].includes(ext) && !f.type.startsWith("audio") ? "video" : f.type.startsWith("audio") || ["mp3", "wav", "m4a", "ogg", "opus"].includes(ext) ? "audio" : f.type.startsWith("image") ? "image" : null;
     if (!kind) { toast(`No reconozco "${f.name}".`); continue; }
-    if (["bg", "recbg", "img"].includes(onto) && kind === "audio") { toast("Aquí elige una imagen o un video."); continue; }
+    if (onto === "hisvoz") { await hKeep(hTo, f); $("msg").hidden = true; his(); continue; }
+    if (["bg", "recbg", "img", "his"].includes(onto) && kind === "audio") { toast("Aquí elige una imagen o un video."); continue; }
     const m = { id: uid(), name: f.name, kind, file: f, bg: onto === "bg" || onto === "recbg" }; toast(`Abriendo ${f.name}…`, 0);
     try { await prep(m); } catch { toast(`Este navegador no puede abrir "${f.name}". Prueba en Chrome o conviértelo a MP4.`, 7000); continue; }
     media.set(m.id, m); if (!await idb("media", s => s.put({ id: m.id, name: m.name, kind, file: f, bg: m.bg }))) m.unsaved = true;
     if (onto === "bg") setBg(bgOf(m.id)); else if (onto === "recbg") recBg(bgOf(m.id));
-    else if (onto === "swap") swapTo(m);
+    else if (onto === "swap") swapTo(m); else if (onto === "his") hisMedia(m);
     else if (onto === "img") addImg({ m: m.id, n: m.name, x: .5, y: .5, size: .55, shp: "round", ...(kind === "video" ? { t0: Math.min(T, Math.max(0, total() - .5)), t1: Math.min(total() || m.dur, Math.min(T, Math.max(0, total() - .5)) + m.dur), vol: 0 } : {}) });
     else if (kind === "audio") { const a = { id: uid(), m: m.id, t0: 0, a: 0, b: m.dur, vol: .5, duck: true, fade: true }; S.audio.push(a); sel = a.id; tab = "music"; for (const c of S.clips) analyse(media.get(c.m)); }
     else { const c = Object.assign(newClip(m), structuredClone(look || {})); if (kind === "video" || kind === "image") { S.clips.push(c); sel = c.id; tab = "cut"; } }
@@ -51,7 +52,7 @@ async function prep(m) {
 }
 const bgOf = id => ({ k: media.get(id)?.kind === "video" ? "vid" : "img", v: id });
 let pickTo = null; function pick(accept, onto) { const f = $("file"); f.accept = accept; f.value = ""; pickTo = onto; f.click(); }
-$("file").onchange = e => addFiles([...e.target.files], pickTo);
+$("file").onchange = e => typeof pickTo === "function" ? pickTo([...e.target.files]) : addFiles([...e.target.files], pickTo);
 
 /* ---------- Vista previa ---------- */
 const pool = []; let ac;                         // pocos <video>, reutilizados: los celulares limitan cuántos se abren
@@ -72,7 +73,7 @@ bgGet = async (b, t) => {
   return v.readyState >= 2 ? { img: v, w: v.videoWidth, h: v.videoHeight } : null;
 };
 async function frameOf(c, st) {
-  const m = media.get(c.m); if (!m) return null;
+  const m = media.get(c.m); if (!m) return null; if (c.dib) return dibFrame(c, st);
   if (m.kind === "image") { const im = image(m.url); return im.naturalWidth ? { img: im, w: m.w, h: m.h } : null; }
   const p = player(c), v = p.v; p.lock = true;
   try {
@@ -148,7 +149,7 @@ function timeline() {
   const L = layout(), W = Math.max($("scroll").clientWidth, total() * pps + 220); $("tl").style.width = W + "px";
   const box = (id, k, x, w, html) => `<div class="b ${k}${id === sel ? " sel" : ""}" data-id="${id}" style="left:${12 + x}px;width:${Math.max(8, w)}px">${html}<i class="l"></i><i class="r"></i></div>`;
   let h = '<div class="lane v">' + L.map(o => { const m = media.get(o.c.m), w = (o.t1 - o.t0) * pps; if (!m) return ""; const n = m.thumbs.length ? Math.min(60, Math.ceil(w / 34)) : 0; let s = "";
-    for (let i = 0; i < n; i++) s += `<img alt="" src="${m.thumbs[clamp(Math.floor((o.c.a + (i + .5) / n * (o.c.b - o.c.a)) / m.dur * m.thumbs.length), 0, m.thumbs.length - 1)]}">`;
+    for (let i = 0; i < n; i++) s += `<img alt="" src="${o.c.dib ? dibThumb(o.c.dib) : m.thumbs[clamp(Math.floor((o.c.a + (i + .5) / n * (o.c.b - o.c.a)) / m.dur * m.thumbs.length), 0, m.thumbs.length - 1)]}">`;
     return box(o.c.id, "v", o.t0 * pps, w, s + (m.rms?.length ? "<canvas></canvas>" : "")); }).join("") + L.slice(0, -1).filter(o => o.ov || (o.t1 - o.t0) * pps > 34).map(o => `<button class="x${o.ov ? " on" : ""}" data-un="${o.c.id}" title="Transición" aria-label="Transición después de la toma ${o.i + 1}" style="left:${12 + (o.t1 - o.ov / 2) * pps}px"></button>`).join("") + "</div>";
   const lanes = (arr, a, b, f) => { const rows = []; for (const o of [...arr].sort((p, q) => a(p) - a(q))) { let r = rows.find(r => r.end <= a(o) + .001); if (!r) rows.push(r = { end: 0, h: "" }); r.end = b(o); r.h += f(o); } return rows.map(r => `<div class="lane">${r.h}</div>`).join(""); };
   h += lanes(S.items, i => i.t0, i => i.t1, i => box(i.id, i.k === "text" ? "t" : "g", i.t0 * pps, (i.t1 - i.t0) * pps, esc(i.k === "text" ? i.text : i.k === "stk" ? i.text || STKF[i.s][0] : i.n || "Imagen")));
@@ -216,8 +217,8 @@ function panel(top) {
   const P = $("panel"), a = document.activeElement; if (!top && a && P.contains(a) && a.matches("textarea,input[type=range],input[type=color]")) return;
   const grp = groupOf(tab); lastTab[grp] = tab; for (const b of $("tabs").children) b.classList.toggle("on", b.dataset.nav === grp); const L2 = NAV[grp][1]; $("sub").innerHTML = L2.length > 1 ? L2.map(t => `<button data-tab="${t}" aria-pressed="${t === tab}">${SUBN[t]}</button>`).join("") : ""; const y = P.scrollTop; let h = ""; const c = clipSel(), i = itemSel(), au = audSel();
   if (tab === "media") {
-    h = `<div class="row"><button class="go" data-do="add">Subir videos o fotos</button><button class="go" data-do="rec">Grabar con teleprompter</button></div>`;
-    const v = [...media.values()].filter(m => m.kind !== "audio");
+    h = `<div class="row"><button class="go" data-do="add">Subir videos o fotos</button><button class="go" data-do="rec">Grabar con teleprompter</button></div><button data-do="his">${S.story?.esc.length ? "Abrir mi historia" : "Crear una historia por escenas"}</button>`;
+    const v = [...media.values()].filter(m => m.kind !== "audio" && propia(m));
     h += v.length ? `<p>Toca + para volver a usar una toma al final.</p>` + v.map(m => `<div class="med"><b>${esc(m.name)}</b><span>${m.kind === "image" ? "foto" : fmtT(m.dur)}</span><button class="ic" data-reuse="${m.id}" aria-label="Agregar ${esc(m.name)}">+</button></div>`).join("") : `<p>Puedes subir varias tomas a la vez: quedan una detrás de otra, sin huecos.</p>`;
     h += `<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="guides" ${guides ? "checked" : ""} style="width:20px;height:20px;accent-color:var(--tape)">Ver zonas que tapan TikTok e Instagram</label><p>El proyecto se guarda solo en este navegador.</p><div class="row"><button data-do="new">Empezar un proyecto nuevo</button></div>`;
   }
@@ -280,7 +281,7 @@ function panel(top) {
   }
   if (tab === "cut" && c) h = cutParts(h); P.innerHTML = h; if (tab === "text") lookThumbs(); P.scrollTop = top ? 0 : y;
 }
-const myBgs = (b, at) => [...media.values()].filter(m => m.kind === "image" || m.bg && m.kind === "video").map(m => `<button data-${at}="${m.id}" class="${b.v === m.id ? "on" : ""}" title="${esc(m.name)}" aria-label="Fondo ${esc(m.name)}" style="background-color:var(--denim);background-image:url(${m.kind === "video" ? m.thumbs[0] || "" : m.url})">${m.kind === "video" ? "Video" : ""}</button>`).join("");
+const myBgs = (b, at) => [...media.values()].filter(m => m.kind === "image" && propia(m) || m.bg && m.kind === "video").map(m => `<button data-${at}="${m.id}" class="${b.v === m.id ? "on" : ""}" title="${esc(m.name)}" aria-label="Fondo ${esc(m.name)}" style="background-color:var(--denim);background-image:url(${m.kind === "video" ? m.thumbs[0] || "" : m.url})">${m.kind === "video" ? "Video" : ""}</button>`).join("");
 const LOOKS = { Natural: { sk: .45, lu: .25, sh: .15, te: 0 }, Estudio: { sk: .6, lu: .5, sh: .25, te: .05 }, Cálido: { sk: .5, lu: .35, sh: .15, te: .3 }, Quitar: { sk: 0, lu: 0, sh: 0, te: 0 } };
 const warmSeg = () => { toast("Cargando el recorte. La primera vez tarda un poco…", 0); Seg.load().then(() => { redraw(); return Seg.loadFine(); }).then(ok => { $("msg").hidden = true; if (!ok) toast("Este equipo usa el recorte sencillo: el fino no está disponible aquí.", 5000); redraw(); }).catch(window.segError); };
 const target = () => tab === "fx" ? fxSeg === "title" ? itemSel() : clipSel() : tab === "cut" ? clipSel() : tab === "bg" ? clipSel() || S.clips[0] : tab === "music" ? audSel() : itemSel();
@@ -310,7 +311,7 @@ async function makeSubs() {
 async function voiceDo(k) { const c = clipSel(), v = !c[k]; c[k] = v; const key = vkey(c); if (key && !media.get(c.m).vb?.[key]) { const ok = await work("Trabajando en tu voz", say => voiceBuf(media.get(c.m), key, p => say(p, "Quitando el ruido de fondo…"))); if (!ok) c[k] = !v; } commit(); if (vkey(c)) toast("Dale reproducir para oírla."); }
 const DO = {
   add: () => pick("video/*,image/*"), bgup: () => pick("image/*,video/*", "bg"), imgup: () => pick("image/*,video/*", "img"), mus: () => pick("audio/*,.mp3,.wav,.m4a,.opus,.ogg"),
-  new: b => { if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = "Se borra lo actual. Toca otra vez para confirmar"; b.classList.add("go"); return; } S = newState(); sel = null; T = 0; tunes.forEach(e => e.pause()); tunes.clear(); pool.forEach(p => { p.v.removeAttribute("src"); p.m = p.clip = null; }); media.clear(); loadSfx(); bgv.clear(); idb("media", s => s.clear()); hist = [JSON.stringify(S)]; hp = 0; save(); refresh(); },
+  new: b => { if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = "Se borra lo actual. Toca otra vez para confirmar"; b.classList.add("go"); return; } S = newState(); sel = null; T = 0; tunes.forEach(e => e.pause()); tunes.clear(); pool.forEach(p => { p.v.removeAttribute("src"); p.m = p.clip = null; }); media.clear(); loadSfx(); media.set("anim", animM); bgv.clear(); idb("media", s => s.clear()); hist = [JSON.stringify(S)]; hp = 0; save(); refresh(); },
   flip: () => { const c = clipSel(); c.flip = !c.flip; }, center: () => Object.assign(clipSel(), { x: 0, y: 0, scale: 1 }),
   all0: () => { all = false; }, all1: () => { all = true; },
   sil: () => { const L = all ? [...S.clips] : [clipSel()]; for (const c of L) { const m = media.get(c.m); if (!m.rms?.length) continue; const p = speech(m, c.a, c.b, sil.gap, sil.sens); if (!p.length) continue; const n = p.map(([a, b], i) => ({ ...structuredClone(c), id: uid(), a, b, tr: i === p.length - 1 ? c.tr : "none", trs: i === p.length - 1 ? c.trs : "" })); S.clips.splice(S.clips.indexOf(c), 1, ...n); sel = n[0].id; } toast("Pausas quitadas. Si algo quedó mal, usa Deshacer."); },
@@ -327,7 +328,7 @@ const DO = {
   front: () => { const i = itemSel(); S.items = [...S.items.filter(x => x !== i), i]; }, behind: () => { const i = itemSel(); S.items = [i, ...S.items.filter(x => x !== i)]; },
   plate: () => { const i = itemSel(); i.plate = !i.plate; }, whole: () => { const i = itemSel(); i.t0 = 0; i.t1 = total(); }, duck: () => { const a = audSel(); a.duck = !a.duck; }, fade: () => { const a = audSel(); a.fade = !a.fade; }
 };
-const NOCOMMIT = ["add", "bgup", "imgup", "mus", "new", "subs", "rec", "seeT", "seeU", "seeC", "swap", "nz", "vx", "rev", "trk"];
+const NOCOMMIT = ["add", "bgup", "imgup", "mus", "new", "subs", "rec", "his", "seeT", "seeU", "seeC", "swap", "nz", "vx", "rev", "trk"];
 $("panel").onclick = e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset; b.blur();
   if (d.cs) { cutSeg = d.cs; panel(true); }
@@ -375,16 +376,16 @@ $("play").innerHTML = ICON.p; $("play").onclick = () => playing ? stop() : play(
 $("undo").onclick = () => go(-1); $("redo").onclick = () => go(1); $("first").onclick = DO.add; $("first2").onclick = DO.rec; $("fmt").onchange = e => { S.fmt = e.target.value; commit(); };
 $("zoom").oninput = e => { pps = +e.target.value; timeline(); };
 addEventListener("keydown", e => {
-  if (e.target.matches("textarea,input,select") || $("dlg").open || $("rec").open) return; const k = e.key.toLowerCase();
+  if (e.target.matches("textarea,input,select") || $("dlg").open || $("rec").open || $("his").open) return; const k = e.key.toLowerCase();
   if (k === " " && !e.target.matches("button")) { e.preventDefault(); playing ? stop() : play(); } else if (k === "s" && !e.ctrlKey && !e.metaKey) split(); else if ((k === "delete" || k === "backspace") && sel) del();
   else if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); go(e.shiftKey ? 1 : -1); } else if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); go(1); } else if (k === "arrowleft") seek(T - 1 / 30); else if (k === "arrowright") seek(T + 1 / 30);
 });
 addEventListener("dragover", e => e.preventDefault()); addEventListener("drop", e => { e.preventDefault(); addFiles([...e.dataTransfer.files]); });
 const ro = new ResizeObserver(() => { sizeCanvas(); timeline(); }); ro.observe($("stage"));
 (async () => {
-  refresh(); for (const f in FONTS) document.fonts.load(`${FONTS[f]} 40px "${f}"`).then(redraw).catch(() => {});
+  bibCarga(); refresh(); for (const f in FONTS) document.fonts.load(`${FONTS[f]} 40px "${f}"`).then(redraw).catch(() => {});
   const j = await idb("kv", s => s.get("proyecto"), "readonly"), files = await idb("media", s => s.getAll(), "readonly"); if (!j || S.clips.length + S.items.length) return;
   for (const m of files || []) try { await prep(m); media.set(m.id, m); } catch {}
   const p = JSON.parse(j); p.clips = p.clips.filter(c => media.has(c.m)); p.audio = p.audio.filter(a => media.has(a.m)); p.items = p.items.filter(i => i.k !== "img" || i.url || media.has(i.m)); const lost = b => b && ["img", "vid"].includes(b.k) && !bgDef(b) && !media.has(b.v); if (lost(p.bg)) p.bg = newState().bg; for (const c of p.clips) if (lost(c.bg)) c.bg = null;
-  S = p; hist = [JSON.stringify(S)]; hp = 0; refresh(); for (const m of media.values()) analyse(m).then(timeline); for (const c of S.clips) if (vkey(c)) voiceBuf(media.get(c.m), vkey(c)).catch(() => {});
+  for (const s of p.story?.esc || []) { if (!media.has(s.img)) s.img = ""; if (!media.has(s.rec)) s.rec = ""; } S = p; hist = [JSON.stringify(S)]; hp = 0; refresh(); for (const m of media.values()) analyse(m).then(timeline); for (const c of S.clips) if (vkey(c)) voiceBuf(media.get(c.m), vkey(c)).catch(() => {});
 })();
