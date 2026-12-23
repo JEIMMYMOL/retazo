@@ -1,0 +1,4 @@
+Subtitulos automaticos de Retazo. El audio no sale del equipo.
+- Modelo: NVIDIA STT Es FastConformer Hybrid Large P&C (CC BY 4.0), https://huggingface.co/nvidia/stt_es_fastconformer_hybrid_large_pc. Convertido a ONNX int8 por el proyecto sherpa-onnx sin cambios.
+- Motor: sherpa-onnx 1.13.8 (Apache-2.0), https://github.com/k2-fsa/sherpa-onnx
+- La primera vez se descarga de https://huggingface.co/csukuangfj/sherpa-onnx-nemo-fast-conformer-ctc-es-1424-int8 si no esta junto a la app.

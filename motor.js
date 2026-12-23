@@ -12,7 +12,10 @@ const BGS = [
   { id: "hada-ia", n: "Derecho e IA" },
   { id: "dse-blanco", n: "Blanco con marco", hole: [92, 262, 896, 1402, 0] },
   { id: "dse-fiestas", n: "Fiestas", hole: [75, 355, 930, 1302, 26] },
-  { id: "dse-profesional", n: "Profesional", hole: [72, 298, 936, 1366, 20] }];
+  { id: "dse-profesional", n: "Profesional", hole: [72, 298, 936, 1366, 20] },
+  { id: "hada-marco-lavanda", n: "Marco lavanda", hole: [75, 403, 930, 1194, 32] },
+  { id: "hada-marco-navidad", n: "Marco Navidad", hole: [75, 403, 930, 1194, 32] },
+  { id: "hada-marco-salvia", n: "Marco salvia", hole: [75, 403, 930, 1194, 32] }];
 const DEFHOLE = [90, 330, 900, 1300, 36];
 const COLORS = ["#ffffff", "#faf7f2", "#e6e0f3", "#8ba888", "#3d2e5c", "#22304a", "#f2402f", "#111111"];
 

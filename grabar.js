@@ -29,7 +29,7 @@ const moved = () => RL.scale !== 1 || RL.x || RL.y, looking = () => moved() || R
 const goneBg = () => { if (RL.bg && ["img", "vid"].includes(RL.bg.k) && !bgDef(RL.bg) && !media.has(RL.bg.v)) Object.assign(RL, { bg: null, rm: "none", fit: "cover" }); };
 function look(o) { Object.assign(RL, o); try { localStorage.setItem("retazo-retoque", JSON.stringify(RL)); } catch {} }
 function recBg(b) {
-  look(b ? { bg: b, ...(RL.bg ? {} : { rm: "auto", fit: "cover" }) } : { bg: null, rm: "none", fit: "cover" }); if (b?.k === "blur") look({ rm: "auto", fit: "cover" });
+  look(b ? { bg: b, ...(RL.bg ? {} : { rm: "auto", fit: "cover" }) } : { bg: null, rm: "none", fit: "cover" }); if (b?.k === "blur") look({ rm: "auto", fit: "cover" }); if (bgDef(b)?.hole) look({ rm: "none", fit: "frame", scale: 1, x: 0, y: 0 });
   if (RL.rm === "auto") { toast("Cargando el recorte. La primera vez tarda un poco…", 0); Seg.load().then(() => { $("msg").hidden = true; Seg.loadFine(); }).catch(() => { look({ rm: "none", fit: "frame" }); toast("El recorte no funciona en este navegador. Te puse en marco.", 6000); rpanel(); }); } rpanel();
 }
 function rpanel() {
