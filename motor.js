@@ -57,7 +57,7 @@ const GL = (() => {
     const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); return x; };
     const p = gl.createProgram();
     gl.attachShader(p, sh(gl.VERTEX_SHADER, "attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}"));
-    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `precision highp float;varying vec2 v;uniform sampler2D s,m;uniform vec3 q;uniform vec2 px;uniform vec4 c;uniform int mode;uniform float ch;uniform vec3 k;uniform float th,so,lf;uniform vec3 t1,t2;
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `precision highp float;varying vec2 v;uniform sampler2D s,m;uniform vec3 q;uniform vec2 px;uniform vec4 c;uniform int mode;uniform float ch;uniform vec3 k;uniform float th,so,lf,nr;uniform vec3 t1,t2;
       vec2 cc(vec3 r){return vec2(-.169*r.r-.331*r.g+.5*r.b,.5*r.r-.419*r.g-.081*r.b);}
       void main(){vec3 r=texture2D(s,v).rgb;float a=1.;
       vec3 o=r;
@@ -67,10 +67,11 @@ const GL = (() => {
       if(mode==2){float d=distance(cc(r),cc(k));a=smoothstep(th*.45,th*.45+.02+so*.2,d);
         if(k.g>k.r&&k.g>k.b)r.g=min(r.g,max(r.r,r.b)+.02);else if(k.b>k.r)r.b=min(r.b,max(r.r,r.g)+.02);}
       /* Retoque: promedia solo tonos parecidos dentro del color de la piel; ojos, cejas y labios conservan el borde. */
-      if(q.x+q.y+q.z>0.){vec3 o=texture2D(s,v).rgb,sum=o,near=vec3(0.);float ws=1.;vec2 k2=cc(o);
+      if(q.x+q.y+q.z+nr>0.){vec3 o=texture2D(s,v).rgb,sum=o,near=vec3(0.),s2=o;float ws=1.,w2=1.;vec2 k2=cc(o);
         float skin=smoothstep(.008,.035,k2.y)*(1.-smoothstep(.2,.27,k2.y))*(1.-smoothstep(.0,.03,k2.x));
-        for(int i=0;i<24;i++){float f=float(i),ring=floor(f/8.)+1.,an=f*.7854+ring*.39;vec3 z=texture2D(s,v+vec2(cos(an),sin(an))*px*ring).rgb;vec3 d=z-o;float w=exp(-dot(d,d)*70.);sum+=z*w;ws+=w;if(i<8)near+=z*.125;}
-        r+=(sum/ws-o)*q.x*skin*.92;r+=(o-near)*q.y*(1.-skin*q.x*.8)*1.1;r=clamp(r,0.,1.);
+        for(int i=0;i<24;i++){float f=float(i),ring=floor(f/8.)+1.,an=f*.7854+ring*.39;vec3 z=texture2D(s,v+vec2(cos(an),sin(an))*px*ring).rgb;vec3 d=z-o;float w=exp(-dot(d,d)*70.);sum+=z*w;ws+=w;float w3=exp(-dot(d,d)*420.);s2+=z*w3;w2+=w3;if(i<8)near+=z*.125;}
+        r+=(s2/w2-o)*nr*.85*(1.-skin*q.x);r+=(sum/ws-o)*q.x*skin*.92;vec3 e=o-near;e=sign(e)*max(abs(e)-.006*step(.001,nr),0.);r+=clamp(e*q.y*(1.-skin*q.x*.8)*1.1,-.1,.1);   /* el tope evita bordes blancos y el umbral no realza el ruido */
+        r=clamp(r,0.,1.);
         r=pow(r,vec3(1.-.34*q.z));r+=skin*q.z*.025;float g=dot(r,vec3(.299,.587,.114));r=mix(vec3(g),r,1.+q.z*.1);}
       r+=c.x*.35;r=(r-.5)*(1.+c.y*.7)+.5;float l=dot(r,vec3(.299,.587,.114));r=mix(vec3(l),r,1.+c.z);r+=t1*(1.-l)+t2*l;r=r*(1.-lf)+lf;
       r.r+=c.w*.1;r.b-=c.w*.1;r=clamp(r,0.,1.);gl_FragColor=vec4(r*a,a);}`));
@@ -79,7 +80,7 @@ const GL = (() => {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.bindAttribLocation(p, 0, "p");
     gl.vertexAttribPointer(gl.getAttribLocation(p, "p"), 2, gl.FLOAT, false, 0, 0);
-    for (const n of ["s", "m", "c", "mode", "k", "th", "so", "q", "px", "ch", "lf", "t1", "t2"]) u[n] = gl.getUniformLocation(p, n);
+    for (const n of ["s", "m", "c", "mode", "k", "th", "so", "q", "px", "ch", "lf", "nr", "t1", "t2"]) u[n] = gl.getUniformLocation(p, n);
     for (let i = 0; i < 2; i++) {
       tex[i] = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex[i]);
       for (const [a, b] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
@@ -93,7 +94,7 @@ const GL = (() => {
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     gl.viewport(0, 0, W, H);
     const up = (i, s) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex[i]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, s); };
-    up(0, src); if (mask?.cv) up(1, mask.cv); else if (mask) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex[1]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, mask.w, mask.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, mask.data); } gl.uniform1f(u.ch, c.ch ?? .15); gl.uniform1f(u.lf, c.lf || 0); gl.uniform3f(u.t1, ...(c.t1 || [0, 0, 0])); gl.uniform3f(u.t2, ...(c.t2 || [0, 0, 0]));
+    up(0, src); if (mask?.cv) up(1, mask.cv); else if (mask) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex[1]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, mask.w, mask.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, mask.data); } gl.uniform1f(u.ch, c.ch ?? .15); gl.uniform1f(u.lf, c.lf || 0); gl.uniform1f(u.nr, c.nr || 0); gl.uniform3f(u.t1, ...(c.t1 || [0, 0, 0])); gl.uniform3f(u.t2, ...(c.t2 || [0, 0, 0]));
     const rr = Math.max(W, H) * .0019; gl.uniform2f(u.px, rr / W, rr / H); gl.uniform3f(u.q, c.sk || 0, c.sh || 0, c.lu || 0); gl.uniform4f(u.c, c.br, c.co, c.sa, c.te);
     gl.uniform1i(u.mode, mask ? mask.fine ? 3 : 1 : c.rm === "key" ? 2 : 0);
     const n = parseInt(c.key.slice(1), 16);
@@ -150,6 +151,7 @@ const Seg = (() => {
 function cover(iw, ih, x, y, w, h) { const k = Math.max(w / iw, h / ih); return [x + (w - iw * k) / 2, y + (h - ih * k) / 2, iw * k, ih * k]; }
 let bgGet = async () => null;                 // entrega el cuadro del fondo en video: la vista previa y la exportación ponen el suyo
 function drawBg(g, b, W, H, frame, bf) {
+  if (b.k === "none") return g.clearRect(0, 0, W, H);
   g.fillStyle = b.k === "color" ? b.v : "#000"; g.fillRect(0, 0, W, H);
   if (b.k === "img") { const im = image(bgUrl(b)); if (im.naturalWidth) g.drawImage(im, ...cover(im.naturalWidth, im.naturalHeight, 0, 0, W, H)); }
   if (b.k === "vid" && bf) g.drawImage(bf.img, ...cover(bf.w, bf.h, 0, 0, W, H));
@@ -172,12 +174,13 @@ function ladosSuaves(img, w, h, c, W, H, zoom) {
 }
 async function drawClip(g, c0, frame, W, H, t, o) {
   if (c0.pp) return drawPres(g, c0, frame, W, H, t, o);
-  const c = clipLook(filterLook(c0)), p = t - o.t0, [zoom, mx, my] = clipMove(c, p, o.t1 - o.t0);
+  if (!c0._l && c0.id !== "cam") { const e = graEn(t); if (e) return drawLay(g, c0, frame, W, H, t, o, e); }
+  const c = clipLook(filterLook(verAntes ? { ...c0, ...SINR } : c0)), p = t - o.t0, [zoom, mx, my] = clipMove(c, p, o.t1 - o.t0);
   const b = clipBg(c); drawBg(g, b, W, H, frame, b.k === "vid" ? await bgGet(b, t) : null); if (!frame) return;
   let img = frame.img; const { w, h } = frame;
-  if (c.rm !== "none" || c.br || c.co || c.sa || c.te || c.sk || c.lu || c.sh || c.t1) {
+  if (c.rm !== "none" || c.br || c.co || c.sa || c.te || c.sk || c.lu || c.sh || c.nr || c.t1) {
     let mask = null;
-    if (c.rm === "auto") try { mask = await Seg.mask(img, w, h, c.id, t); } catch (e) { window.segError?.(e); }
+    if (c.rm === "auto") try { mask = await Seg.mask(img, w, h, c.id, t); } catch (e) { Seg.falla = true; window.segError?.(e); }
     img = GL(img, w, h, c, mask);
     if (c.rm === "auto" && c.fit === "cover") img = ladosSuaves(img, w, h, c, W, H, zoom);
   }
@@ -192,9 +195,10 @@ async function drawClip(g, c0, frame, W, H, t, o) {
   if (fol) { const lx = Math.max(0, (iw * k - R[2]) / 2), ly = Math.max(0, (ih * k - R[3]) / 2), fx = ((fol[0] * w - w * cl) / iw - .5) * (c.flip ? -1 : 1), fy = (fol[1] * h - h * ct) / ih - .5; X += clamp(-fx * iw * k, -lx, lx); Y += clamp(-fy * ih * k - R[3] * .1, -ly, ly); }
   G.translate(X, Y); G.scale(c.flip ? -k : k, k); G.drawImage(img, w * cl * kx, h * ct * kx, iw * kx, ih * kx, -iw / 2, -ih / 2, iw, ih); G.restore();
   if (msk) { maskLayer(c, W, H); g.save(); move(g); g.drawImage(layM, 0, 0); g.restore(); }
+  if (c.gr) grano(g, W, H, p, c.gr);
   clipOver(g, c, W, H, p);
 }
-const FONTS = { Nunito: "800", Fraunces: "700", Montserrat: "700", "Cormorant Garamond": "600", Anton: "400", Figtree: "800" };
+const FONTS = { Nunito: "800", Poppins: "800", Fraunces: "700", Montserrat: "700", "Cormorant Garamond": "600", Anton: "400", Figtree: "800" };
 const boxes = new Map();
 const layA = document.createElement("canvas"), layB = document.createElement("canvas");
 /* getFrame(clip, tiempoFuente, tiempoProyecto) entrega {img,w,h} o null. */
@@ -293,16 +297,16 @@ async function mixAudio(T, say) {
 }
 
 /* ---------- Exportar a MP4, cuadro por cuadro ---------- */
-async function exportVideo(short, fps, say, stop, best = true) {
+async function exportVideo(short, fps, say, stop, best = true, peso = .13) {
   const M = window.Mediabunny; if (!M || !window.VideoEncoder) throw new Error("webcodecs");
   const [bw, bh] = SIZES[S.fmt], k = short / Math.min(bw, bh), W = Math.round(bw * k / 2) * 2, H = Math.round(bh * k / 2) * 2, T = total();
-  const br = Math.round(W * H * fps * .13);
+  const br = Math.round(W * H * fps * peso);
   if (!await M.canEncodeVideo("avc", { width: W, height: H, bitrate: br })) throw new Error("h264");
   await Promise.all(S.items.filter(i => i.k === "text").map(i => document.fonts.load(`${FONTS[i.font]} 40px "${i.font}"`, i.text).catch(() => {})));
   for (const b of [S.bg, ...S.clips.flatMap(c => [c.bg, c.pp?.bg])]) if (b?.k === "img") await image(bgUrl(b)).ready;
   for (const i of S.items) if (i.k === "img" && !isVid(i)) await image(media.get(i.m)?.url || i.url).ready; else if (STKF[i.s]) await image(stkUri(i.s, i.c1)).ready;
-  document.fonts.load('800 40px "Nunito"').catch(() => {});
-  const oldMode = Seg.mode; Seg.mode = best ? "export" : "fast"; if (best && [...S.clips, ...S.items].some(c => c.rm === "auto")) { say("Preparando el recorte fino…"); await Seg.loadFine(); }
+  document.fonts.load('800 40px "Nunito"').catch(() => {}); if (S.items.some(i => i.k === "gra")) { await letrasF(); for (const i of S.items) if (i.k === "gra") await image(icUri(IC[i.ico] ? i.ico : "idea")).ready; }
+  const oldMode = Seg.mode; Seg.mode = best ? "export" : "fast"; if (best && ([...S.clips, ...S.items].some(c => c.rm === "auto") || gras().some(e => acomodo(e) === "recorte"))) { say("Preparando el recorte fino…"); await Seg.loadFine(); }
   if (S.audio.some(a => a.duck)) for (const c of [...S.clips, ...S.audio.filter(a => a.voz)]) await analyse(media.get(c.m));
   const sound = await mixAudio(T, say);
   const out = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: "in-memory" }), target: new M.BufferTarget() });

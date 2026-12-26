@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Retazo</title>
-<meta name="claude:search" content="Editor de video en el navegador, en español. Se graba con teleprompter y con láminas de fondo, con la persona en una burbuja, se suben tomas o se crea una historia animada a partir de un tema o guion, con personajes dibujados o subidos por la persona y voz automática, propia o de otra herramienta, se cortan y unen en una línea de tiempo con regla de cinta métrica, se quita el fondo, se ponen fondos de marca, títulos con efectos, transiciones, sonidos, stickers, fotos y videos superpuestos, subtítulos, logo y música, y se descarga un MP4 vertical para Reels y TikTok. Aspecto claro en tonos pastel: lavanda, rosa y salvia. Video editor.">
-<link rel="manifest" href="manifest.webmanifest?v=21">
-<link rel="icon" href="icono-192.png?v=21">
-<link rel="apple-touch-icon" href="icono-192.png?v=21">
+<meta name="claude:search" content="Editor de video en el navegador, en español. Se graba con teleprompter y con láminas de fondo, se suben tomas, o se edita un video hablado con un formato completo de títulos, dibujos y subtítulos. También crea historias animadas. Se corta en una línea de tiempo con regla de cinta métrica, se quita el fondo, se ponen textos, stickers, transiciones, sonidos y música, y se descarga un MP4 vertical para Reels y TikTok. Tonos pastel: lavanda, rosa y salvia. Video editor.">
+<link rel="manifest" href="manifest.webmanifest?v=23">
+<link rel="icon" href="icono-192.png?v=23">
+<link rel="apple-touch-icon" href="icono-192.png?v=23">
 <meta name="theme-color" content="#faf5fc">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -16,6 +16,8 @@
 @font-face{font-family:"Montserrat";font-weight:700;font-display:swap;src:url(montserrat-700.woff2) format("woff2")}
 @font-face{font-family:"Nunito";font-weight:800;font-display:swap;src:url(nunito-800.woff2) format("woff2")}
 @font-face{font-family:"Cormorant Garamond";font-weight:600;font-display:swap;src:url(cormorant-garamond-600.woff2) format("woff2")}
+@font-face{font-family:"Poppins";font-weight:800;font-display:swap;src:url(poppins-800.woff2) format("woff2")}
+@font-face{font-family:"Poppins Fina";font-weight:300;font-display:swap;src:url(poppins-300i.woff2) format("woff2")}
 /* Costurero en pastel: lavanda para lo elegido, rosa para la acción principal, salvia y azul para las pistas; el hilo rosa fuerte marca el tiempo. */
 :root{color-scheme:light;--bg:#faf5fc;--panel:#fffdff;--up:#f3eaf9;--line:#e5d8ef;--ink:#3d2e52;--soft:#74668a;--tape:#d3bff0;--deep:#9a78cf;--red:#f6b3cb;--thread:#d8588c;--denim:#b9d0f2}
 *{box-sizing:border-box;min-width:0}
@@ -54,11 +56,11 @@ header h1 svg{flex:none}header button{flex:none;white-space:nowrap}header .sp{fl
 #stage{grid-area:stage;position:relative;display:grid;place-items:center;padding:12px;background:#efe5f6;overflow:hidden}
 #cv{max-width:100%;max-height:100%;touch-action:none;display:block;background:#000}
 #drop{position:absolute;inset:0;margin:auto;width:min(310px,90%);height:max-content;text-align:center;display:grid;gap:11px;justify-items:center;background:var(--panel);border-radius:24px;padding:20px;box-shadow:0 10px 34px #6b4a9430}
-#drop p{margin:0}#drop .t{font:700 22px/1.15 Fraunces,Georgia,serif}#drop .n{color:var(--soft);font-size:14px}#drop button{width:100%;display:flex;gap:12px;align-items:center;text-align:left;padding:12px 14px;border-radius:18px}#drop button span{font-weight:400;font-size:14px;line-height:1.3}#drop button b{display:block;font-size:16px}#first2{background:var(--red)}#first{background:#dcead7}#first3{background:var(--tape)}
+#drop p{margin:0}#drop .t{font:700 22px/1.15 Fraunces,Georgia,serif}#drop .n{color:var(--soft);font-size:14px}#drop button{width:100%;display:flex;gap:12px;align-items:center;text-align:left;padding:12px 14px;border-radius:18px}#drop button span{font-weight:400;font-size:14px;line-height:1.3}#drop button b{display:block;font-size:16px}#first2{background:var(--red)}#first{background:#dcead7}#first3{background:var(--tape)}#first4{background:#ecdcf8}
 #msg{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:14px;padding:9px 14px;font-weight:600;max-width:90%;z-index:3}
 </style>
 <main id="stage"><canvas id="cv" width="540" height="960" aria-label="Vista previa del video"></canvas>
-<div id="drop"><p class="t">¿Cómo empezamos?</p><button id="first2"><svg class="i"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.500" fill="currentColor"/></svg><span><b>Grabarme</b>Con teleprompter, retoque o tu presentación de fondo</span></button><button id="first"><svg class="i"><path d="M10 14V4M6 8l4-4 4 4M3 16h14"/></svg><span><b>Subir videos o fotos</b>Los que ya tienes en tu equipo</span></button><button id="first3"><svg class="i"><path d="M3 4h6v12H3zM12 4h5v5h-5zM12 12h5v4h-5z"/></svg><span><b>Crear un video animado</b>Con dibujos y voz, sin salir en cámara</span></button><p class="n">Tus videos se quedan en tu equipo.</p></div>
+<div id="drop"><p class="t">¿Cómo empezamos?</p><button id="first2"><svg class="i"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.500" fill="currentColor"/></svg><span><b>Grabarme</b>Con teleprompter, retoque o tu presentación de fondo</span></button><button id="first"><svg class="i"><path d="M10 14V4M6 8l4-4 4 4M3 16h14"/></svg><span><b>Subir videos o fotos</b>Los que ya tienes en tu equipo</span></button><button id="first4"><svg class="i"><path d="M3 4h14v12H3zM3 10h14M7 7h6"/></svg><span><b>Editar con un formato</b>Sube tu video y escoge el estilo</span></button><button id="first3"><svg class="i"><path d="M3 4h6v12H3zM12 4h5v5h-5zM12 12h5v4h-5z"/></svg><span><b>Crear un video animado</b>Con dibujos y voz, sin salir en cámara</span></button><p class="n">Tus videos se quedan en tu equipo.</p></div>
 <div id="msg" role="status" hidden></div></main>
 
 <style>
@@ -82,6 +84,7 @@ aside{grid-area:panel;display:flex;flex-direction:column;border-right:1px solid 
 details{background:var(--up);border-radius:13px;padding:0 12px}details summary{padding:10px 0;font-weight:600;cursor:pointer}details[open]{padding-bottom:10px}
 .lts{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:6px}.lts button{padding:0;overflow:hidden}.lts canvas{width:100%;display:block}
 .stks{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px}.stks button{padding:4px}.stks img{width:100%;display:block}
+.fmts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.fmts button{padding:5px 5px 8px;display:grid;gap:3px;align-content:start;justify-items:center;text-align:center;line-height:1.2}.fmts canvas{width:100%;border-radius:10px;display:block}.fmts b{font-size:14px;margin-top:3px}.fmts span{font-weight:400;font-size:13px;color:var(--soft)}@media(min-width:900px){.fmts{grid-template-columns:repeat(2,minmax(0,1fr))}.fmts canvas{width:78%}}.stks button[aria-pressed=true]{outline:3px solid var(--deep)}
 .med{display:flex;align-items:center;gap:10px;background:var(--up);border-radius:13px;padding:6px 6px 6px 10px}
 .med b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 </style>
@@ -116,6 +119,7 @@ details{background:var(--up);border-radius:13px;padding:0 12px}details summary{p
 .x{position:absolute;top:22px;width:20px;height:20px;min-height:0;padding:0;margin-left:-10px;background:var(--bg);border:2px solid var(--ink);transform:rotate(45deg);border-radius:4px;z-index:3}
 .x::after{content:"";position:absolute;inset:-9px}.x.on{background:var(--ink)}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:24px;padding:22px;width:min(430px,92vw);max-height:92dvh;overflow:auto}
+.aviso{display:flex;align-items:center;gap:10px;background:var(--up);border-radius:14px;padding:10px 12px;margin:12px 0}.aviso span{flex:1}.aviso button{background:var(--red);flex:none}#panel [data-antes]{touch-action:none;user-select:none;-webkit-user-select:none}
 dialog::backdrop{background:#3d2e5299}dialog h2{margin:0 0 10px;font:700 21px/1.2 Fraunces,Georgia,serif}dialog p{color:var(--soft);margin:8px 0}
 dialog progress{width:100%;height:14px;accent-color:var(--deep)}dialog video{width:100%;max-height:46dvh;background:#000;border-radius:13px}
 @media(max-width:899px){
@@ -193,16 +197,18 @@ body.empty #time{display:none}body.empty{grid-template:"top" auto "stage" minmax
 <dialog id="dlg"></dialog>
 <input type="file" id="file" multiple hidden>
 <script src="mediabunny.min.js"></script>
-<script src="motor.js?v=21"></script>
-<script src="gif.js?v=21"></script>
-<script src="efectos.js?v=21"></script>
-<script src="stickers.js?v=21"></script>
-<script src="toma.js?v=21"></script>
-<script src="dibujo.js?v=21"></script>
-<script src="biblio.js?v=21"></script>
-<script src="subtitulos.js?v=21"></script>
-<script src="app.js?v=21"></script>
-<script src="grabar.js?v=21"></script>
-<script src="presenta.js?v=21"></script>
-<script src="historia.js?v=21"></script>
+<script src="motor.js?v=23"></script>
+<script src="gif.js?v=23"></script>
+<script src="efectos.js?v=23"></script>
+<script src="stickers.js?v=23"></script>
+<script src="toma.js?v=23"></script>
+<script src="dibujo.js?v=23"></script>
+<script src="biblio.js?v=23"></script>
+<script src="subtitulos.js?v=23"></script>
+<script src="mejoras.js?v=23"></script>
+<script src="app.js?v=23"></script>
+<script src="grabar.js?v=23"></script>
+<script src="presenta.js?v=23"></script>
+<script src="historia.js?v=23"></script>
+<script src="formatos.js?v=23"></script>
 </body></html>

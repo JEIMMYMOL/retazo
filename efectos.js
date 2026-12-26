@@ -60,6 +60,7 @@ function confetti(g, u, p, col) { if (p > 2.4) return; const C = [col, "#f6b3cb"
 
 /* ---------- Títulos ---------- */
 function drawText(g, it, W, H, t) {
+  if (it.sf) return drawSubF(g, it, W, H, t);
   const u = Math.min(W, H) / 1080, fs = it.size * u, p = t - it.t0, left = it.t1 - t, c2 = it.c2, lp = it.lp || "none", ex = it.ex || "none", fx = it.fx || "none";
   g.save(); g.font = `${FONTS[it.font] || 700} ${fs}px "${it.font}",sans-serif`; g.textBaseline = "middle"; g.textAlign = "left";
   const lines = [], max = W * .86, sp = g.measureText(" ").width;

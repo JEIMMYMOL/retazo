@@ -21,14 +21,17 @@ const subY = () => { const L = S.clips; return L.some(c => c.fit === "frame") ? 
 function armaSubs(F) {
   const W = []; for (const f of F) for (const [t, p, q] of f.m.pal || []) { const mid = (p + q) / 2; if (mid < f.a || mid > f.b) continue; W.push([t, f.t0 + (Math.max(p, f.a) - f.a) / f.v, Math.min(f.fin, f.t0 + (Math.min(q, f.b) - f.a) / f.v), f]); } W.sort((a, b) => a[1] - b[1]);
   const G = []; let cur = []; const cierra = () => { if (cur.length) G.push(cur); cur = []; }; W.forEach((w, i) => { if (cur.length && (w[3] !== cur[0][3] || w[1] - cur.at(-1)[2] > .55)) cierra(); cur.push(w); if (cur.length >= perLine || /[.!?…]$/.test(w[0]) || /[,;:]$/.test(w[0]) && cur.length > perLine / 2) cierra(); }); cierra();
-  const old = S.items.find(i => i.sub), style = old ? { ...old } : { y: subY() }; delete style.his; S.items = S.items.filter(i => !i.sub);
+  const old = S.items.find(i => i.sub), style = old && !old.sf ? { ...old } : { y: subY() }; delete style.his; S.items = S.items.filter(i => !i.sub);
   G.forEach((g, i) => { const t0 = g[0][1], nx = G[i + 1]?.[0][1] ?? total(), t1 = Math.max(t0 + .12, Math.min(nx, g.at(-1)[2] + .35, total())); if (t1 > t0) S.items.push(newText({ size: 72, st: "word", c2: "#ffb3d1", an: "none", ...style, id: uid(), sub: true, text: g.map(w => w[0]).join(" "), t0, t1 })); }); return G.length;
 }
-async function subsAuto() {
-  const F = conVoz(); if (!F.length) return toast("No hay una toma con sonido. Sube o graba un video primero."); const M = [...new Set(F.map(f => f.m))];
+/* Escucha todas las tomas con voz. Devuelve false si se cancela o falla. */
+async function oirTodo(titulo) {
+  const F = conVoz(); if (!F.length) return toast("No hay una toma con sonido. Sube o graba un video primero."), false; const M = [...new Set(F.map(f => f.m))];
   for (const m of M) if (!m.pal) m.pal = await idb("kv", s => s.get("oido-" + m.id), "readonly") || null; const faltan = M.filter(m => !m.pal);
-  if (faltan.length) { const ok = await work("Creando tus subtítulos", async say => { say(0, "Preparando el oído de Retazo…"); const O = oidoAbre(say), z = setInterval(() => { try { say(); } catch (e) { O.falla(e); } }, 250); try { try { await O.listo; } catch (e) { if (/descarga|incompleto|fetch|network|tamaño/i.test(e.message)) { toast("No pude descargar el reconocimiento de voz. Revisa tu internet e inténtalo otra vez.", 8000); throw new Error("cancel"); } throw e; } for (const [i, m] of faltan.entries()) await oirMedio(m, O, say, .45 + .55 * i / faltan.length, .45 + .55 * (i + 1) / faltan.length); return true; } finally { clearInterval(z); O.fin(); } }); if (!ok) return; }
-  const n = armaSubs(F); sel = null; tab = "sub"; if (n) T = S.items.find(i => i.sub).t0 + .05; commit(); panel(true); toast(n ? `${n} subtítulos creados. Revisa los nombres y las palabras jurídicas.` : "No reconocí palabras en el video. Revisa que se oiga tu voz.", 6000);
+  if (faltan.length) { const ok = await work(titulo, async say => { say(0, "Preparando el oído de Retazo…"); const O = oidoAbre(say), z = setInterval(() => { try { say(); } catch (e) { O.falla(e); } }, 250); try { try { await O.listo; } catch (e) { if (/descarga|incompleto|fetch|network|tamaño/i.test(e.message)) { toast("No pude descargar el reconocimiento de voz. Revisa tu internet e inténtalo otra vez.", 8000); throw new Error("cancel"); } throw e; } for (const [i, m] of faltan.entries()) await oirMedio(m, O, say, .45 + .55 * i / faltan.length, .45 + .55 * (i + 1) / faltan.length); return true; } finally { clearInterval(z); O.fin(); } }); if (!ok) return false; } return true;
+}
+async function subsAuto() {
+  if (!await oirTodo("Creando tus subtítulos")) return; const F = conVoz(), n = armaSubs(F); sel = null; tab = "sub"; if (n) T = S.items.find(i => i.sub).t0 + .05; commit(); panel(true); toast(n ? `${n} subtítulos creados. Revisa los nombres y las palabras jurídicas.` : "No reconocí palabras en el video. Revisa que se oiga tu voz.", 6000);
 }
 const subLista = () => S.items.filter(i => i.sub).sort((a, b) => a.t0 - b.t0);
 function subUi() {

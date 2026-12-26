@@ -59,6 +59,7 @@ function drawTag(g, it, w) {                        // devuelve el alto; dibuja 
 const LAN = { none: "Fija", fade: "Aparece", pop: "Salta", up: "Sube", left: "Entra de lado", spin: "Gira" }, LLP = { none: "Quieto", pulse: "Late", float: "Flota", wobble: "Se mece", turn: "Da vueltas", tremble: "Vibra" };
 const isVid = it => it.k === "img" && media.get(it.m)?.kind === "video", overClip = it => ({ id: it.id, m: it.m, a: it.off || 0, b: media.get(it.m).dur, speed: 1, vol: 0 });
 async function drawImgItem(g, it, W, H, t, getFrame) {
+  if (it.k === "gra") return drawGra(g, it, W, H, t);
   let im, iw, ih; const cl = { rm: "none", key: "#00d000", keyT: .3, soft: .3, br: 0, co: 0, sa: 0, te: 0, ...it };
   if (it.k === "stk") { if (STKF[it.s]) { im = image(stkUri(it.s, it.c1)); iw = ih = 100; if (!im.naturalWidth) return; } }
   else { const m = media.get(it.m); if (isVid(it)) { const f = await getFrame(overClip(it), clamp((it.off || 0) + t - it.t0, 0, m.dur - .03), t); if (!f) return; im = f.img; iw = f.w; ih = f.h; } else { im = image(m ? m.url : it.url); iw = im.naturalWidth; ih = im.naturalHeight; if (!iw) return; const q = gifEn(m, t - it.t0); if (q) { im = q; iw = q.width; ih = q.height; } }
