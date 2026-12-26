@@ -155,7 +155,7 @@ function drawBg(g, b, W, H, frame, bf) {
   if (b.k === "vid" && bf) g.drawImage(bf.img, ...cover(bf.w, bf.h, 0, 0, W, H));
   if (b.k === "blur" && frame) {                       // desenfoque por reducción: funciona en todos los navegadores
     const s = drawBg.s ||= document.createElement("canvas"); s.width = 24; s.height = Math.round(24 * H / W);
-    const q = s.getContext("2d"); q.drawImage(frame.img, ...cover(frame.w, frame.h, 0, 0, s.width, s.height));
+    const q = s.getContext("2d"); q.imageSmoothingQuality = "high"; q.drawImage(frame.img, ...cover(frame.w, frame.h, 0, 0, s.width, s.height));
     g.imageSmoothingQuality = "high"; g.drawImage(s, 0, 0, W, H); g.fillStyle = "#0005"; g.fillRect(0, 0, W, H);
   }
 }
@@ -171,6 +171,7 @@ function ladosSuaves(img, w, h, c, W, H, zoom) {
   const an = w * Math.max(W / w, H / h) * c.scale * zoom, iz = (W - an) / 2 + c.x * W, de = iz + an, q = .13; if (iz < 1 && de > W - 1) return img; const a = img.width, b = img.height; if (ladoC.width !== a || ladoC.height !== b) { ladoC.width = a; ladoC.height = b; } const g = ladoC.getContext("2d"); g.globalCompositeOperation = "copy"; g.drawImage(img, 0, 0); g.globalCompositeOperation = "destination-in"; const r = g.createLinearGradient(0, 0, a, 0), A = c.flip ? de < W - 1 : iz > 1, B = c.flip ? iz > 1 : de < W - 1; r.addColorStop(0, A ? "#0000" : "#000"); r.addColorStop(q * .45, A ? "#0008" : "#000"); r.addColorStop(q, "#000"); r.addColorStop(1 - q, "#000"); r.addColorStop(1 - q * .45, B ? "#0008" : "#000"); r.addColorStop(1, B ? "#0000" : "#000"); g.fillStyle = r; g.fillRect(0, 0, a, b); return ladoC;
 }
 async function drawClip(g, c0, frame, W, H, t, o) {
+  if (c0.pp) return drawPres(g, c0, frame, W, H, t, o);
   const c = clipLook(filterLook(c0)), p = t - o.t0, [zoom, mx, my] = clipMove(c, p, o.t1 - o.t0);
   const b = clipBg(c); drawBg(g, b, W, H, frame, b.k === "vid" ? await bgGet(b, t) : null); if (!frame) return;
   let img = frame.img; const { w, h } = frame;
@@ -298,7 +299,7 @@ async function exportVideo(short, fps, say, stop, best = true) {
   const br = Math.round(W * H * fps * .13);
   if (!await M.canEncodeVideo("avc", { width: W, height: H, bitrate: br })) throw new Error("h264");
   await Promise.all(S.items.filter(i => i.k === "text").map(i => document.fonts.load(`${FONTS[i.font]} 40px "${i.font}"`, i.text).catch(() => {})));
-  for (const b of [S.bg, ...S.clips.map(c => c.bg)]) if (b?.k === "img") await image(bgUrl(b)).ready;
+  for (const b of [S.bg, ...S.clips.flatMap(c => [c.bg, c.pp?.bg])]) if (b?.k === "img") await image(bgUrl(b)).ready;
   for (const i of S.items) if (i.k === "img" && !isVid(i)) await image(media.get(i.m)?.url || i.url).ready; else if (STKF[i.s]) await image(stkUri(i.s, i.c1)).ready;
   document.fonts.load('800 40px "Nunito"').catch(() => {});
   const oldMode = Seg.mode; Seg.mode = best ? "export" : "fast"; if (best && [...S.clips, ...S.items].some(c => c.rm === "auto")) { say("Preparando el recorte fino…"); await Seg.loadFine(); }
@@ -329,11 +330,16 @@ async function exportVideo(short, fps, say, stop, best = true) {
     const ts = []; for (let i = 0; i < N; i++) { const t = i / fps; if (active(o, t)) ts.push(clamp(o.c.a + (t - o.t0) * o.c.speed, o.c.a, o.c.b - (o.i == null ? .03 : 0))); }
     return reader(m, ts);
   };
-  const bgr = new Map(), oldGet = bgGet;                               // fondos en video, repetidos hasta que termine la toma
+  const bgr = new Map(), oldGet = bgGet, oldLam = lamVid;                               // fondos en video, repetidos hasta que termine la toma
   bgGet = async (b, t) => {
     const m = media.get(b.v); if (!m) return null; let e = bgr.get(b.v);
     if (!e) { const ts = []; for (let i = 0; i < N; i++) { const q = i / fps, A = L.filter(o => active(o, q)).slice(0, 2); if (A.length ? A.some(o => clipBg(o.c).v === b.v) : S.bg.v === b.v) ts.push(q % m.dur); } bgr.set(b.v, e = { f: await reader(m, ts), t: -1 }); }
     if (e.t !== t) { e.t = t; e.last = await e.f(t % m.dur); } return e.last;
+  };
+  lamVid = async (m, t, c) => {                                       // láminas en video: cada toma lee las suyas en orden
+    const id = c.id + "|" + m.id; let e = bgr.get(id);
+    if (!e) { const o = L.find(o => o.c.id === c.id), ts = []; for (let i = 0; i < N; i++) { const q = i / fps; if (!active(o, q)) continue; const st = o.c.a + (q - o.t0) * o.c.speed, s = lamAt(o.c.pp, st); if (s.m === m.id) ts.push(Math.max(0, st - s.t) % m.dur); } bgr.set(id, e = { f: await reader(m, ts) }); }
+    return e.f(t % m.dur);
   };
   try {
     const t0 = performance.now(); let y = t0;
@@ -347,7 +353,7 @@ async function exportVideo(short, fps, say, stop, best = true) {
     }
     vs.close(); if (as) { await as.add(sound); as.close(); }
     await out.finalize();
-  } catch (e) { try { await out.cancel(); } catch {} throw e; } finally { bgGet = oldGet; Seg.mode = oldMode; for (const f of rd.values()) f.end?.(); for (const e of bgr.values()) e.f.end?.(); }
+  } catch (e) { try { await out.cancel(); } catch {} throw e; } finally { bgGet = oldGet; lamVid = oldLam; Seg.mode = oldMode; for (const f of rd.values()) f.end?.(); for (const e of bgr.values()) e.f.end?.(); }
   return { blob: new Blob([out.target.buffer], { type: "video/mp4" }), codec, W, H };
 }
 function seekTo(v, t) {

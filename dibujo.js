@@ -72,7 +72,7 @@ function dibuja(g, W, H, d, t) {
 }
 const dibCv = new Map(); function dibFrame(c, st, k = .5) { const [W0, H0] = SIZES[S.fmt], W = Math.round(W0 * k), H = Math.round(H0 * k); let v = dibCv.get(c.id); if (!v) { if (dibCv.size > 3) dibCv.delete(dibCv.keys().next().value); dibCv.set(c.id, v = document.createElement("canvas")); } if (v.width !== W || v.height !== H) { v.width = W; v.height = H; } dibuja(v.getContext("2d"), W, H, c.dib, st); return { img: v, w: W, h: H }; }
 const dibT = new Map(); function dibThumb(d) { const { rec, v0, vd, txt, ...q } = d, id = JSON.stringify(q); if (!dibT.has(id)) { if (dibT.size > 80) dibT.clear(); const c = document.createElement("canvas"); c.width = 180; c.height = 320; dibuja(c.getContext("2d"), 180, 320, { ...q }, 1.8); dibT.set(id, c.toDataURL("image/jpeg", .82)); } return dibT.get(id); }
-const animM = { id: "anim", name: "Escena animada", kind: "image", dur: 4, w: 1080, h: 1920, thumbs: [""], url: "", rms: new Float32Array(0) }, propia = m => m.id !== "anim" && !m.id.startsWith("base-"); media.set("anim", animM);
+const animM = { id: "anim", name: "Escena animada", kind: "image", dur: 4, w: 1080, h: 1920, thumbs: [""], url: "", rms: new Float32Array(0) }, propia = m => !m.lam && m.id !== "anim" && !m.id.startsWith("base-"); media.set("anim", animM);
 
 /* ---------- Del guion al dibujo ---------- */
 const busca = (o, s) => { s = sinT(s); return Object.keys(o).find(k => s === k || s === sinT(o[k])) || Object.keys(o).sort((a, b) => b.length - a.length).find(k => s.includes(k)); };
