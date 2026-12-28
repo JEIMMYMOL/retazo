@@ -15,7 +15,14 @@ const BGS = [
   { id: "dse-profesional", n: "Profesional", hole: [72, 298, 936, 1366, 20] },
   { id: "hada-marco-lavanda", n: "Marco lavanda", hole: [75, 403, 930, 1194, 32] },
   { id: "hada-marco-navidad", n: "Marco Navidad", hole: [75, 403, 930, 1194, 32] },
-  { id: "hada-marco-salvia", n: "Marco salvia", hole: [75, 403, 930, 1194, 32] }];
+  { id: "hada-marco-salvia", n: "Marco salvia", hole: [75, 403, 930, 1194, 32] },
+  { id: "hada-t1-cap0", n: "Empieza aquí", hole: [75, 845, 930, 916, 43] },
+  { id: "hada-t1-cap1", n: "Cap 1 · El derecho no son solo leyes", hole: [75, 845, 930, 916, 43] },
+  { id: "hada-t1-cap2", n: "Cap 2 · El derecho vs. mi derecho", hole: [75, 845, 930, 916, 43] },
+  { id: "hada-t1-cap3", n: "Cap 3 · ¿Ojo por ojo era pura venganza?", hole: [75, 845, 930, 916, 43] },
+  { id: "hada-t1-cap4", n: "Cap 4 · Dracón y Solón", hole: [75, 845, 930, 916, 43] },
+  { id: "hada-t1-cap5", n: "Cap 5 · Costumbre vs. ley escrita", hole: [75, 845, 930, 916, 43] },
+  { id: "hada-t1-cap6", n: "Cap 6 · La línea del tiempo", hole: [75, 845, 930, 916, 43] }];
 const DEFHOLE = [90, 330, 900, 1300, 36];
 const COLORS = ["#ffffff", "#faf7f2", "#e6e0f3", "#8ba888", "#3d2e5c", "#22304a", "#f2402f", "#111111"];
 
