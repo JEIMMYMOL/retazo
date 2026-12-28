@@ -54,7 +54,26 @@ function image(url) {
   return im;
 }
 const bgUrl = b => b.k === "img" ? (media.get(b.v)?.url || `${b.v}.jpg`) : null;
-const bgDef = b => b?.k === "img" ? BGS.find(x => x.id === b.v) : null;
+const bgDef = b => b?.k === "img" ? BGS.find(x => x.id === b.v) || (media.get(b.v)?.hole ? media.get(b.v) : null) : null;
+/* Busca el recuadro libre de un marco subido por la usuaria: una zona transparente, o lisa, casi rectangular y rodeada de dibujo. */
+function buscaHueco(im) {
+  if (Math.abs(im.naturalWidth / im.naturalHeight - 9 / 16) > .03) return null;
+  const w = 270, h = 480, q = document.createElement("canvas"); q.width = w; q.height = h;
+  const g = q.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data;
+  let clear = 0; for (let i = 3; i < d.length; i += 4) if (d[i] < 128) clear++;
+  const usaAlfa = clear > w * h * .1;
+  for (const sy of [.68, .5, .8]) {
+    const s = Math.round(h * sy) * w + (w >> 1), o = s * 4, igual = usaAlfa ? i => d[i * 4 + 3] < 128 : i => Math.abs(d[i * 4] - d[o]) + Math.abs(d[i * 4 + 1] - d[o + 1]) + Math.abs(d[i * 4 + 2] - d[o + 2]) < 9;
+    if (!igual(s)) continue;
+    const v = new Uint8Array(w * h), pila = [s]; v[s] = 1; let n = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+    while (pila.length) { const i = pila.pop(), x = i % w, y = i / w | 0; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && !v[j] && igual(j)) { v[j] = 1; pila.push(j); } }
+    const a = (x1 - x0 + 1) * (y1 - y0 + 1); if (x0 < 2 || y0 < 2 || x1 > w - 3 || y1 > h - 3 || a < w * h * .12 || n < a * .93) continue;
+    let r = 0; while (r < 20 && !v[(y0 + r) * w + x0 + r]) r++;
+    return [x0 * 4, y0 * 4, (x1 - x0 + 1) * 4, (y1 - y0 + 1) * 4, Math.round(r * 4 * 3.4)];
+  }
+  return null;
+}
 
 /* ---------- WebGL: color, pantalla verde y máscara en una sola pasada ---------- */
 const GL = (() => {

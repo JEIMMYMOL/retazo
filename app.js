@@ -32,6 +32,7 @@ async function addFiles(files, onto, look) {
     const m = { id: uid(), name: f.name, kind, file: f, bg: onto === "bg" || onto === "recbg" }; toast(`Abriendo ${f.name}…`, 0);
     try { await prep(m); } catch { toast(`Este navegador no puede abrir "${f.name}". Prueba en Chrome o conviértelo a MP4.`, 7000); continue; }
     media.set(m.id, m); if (!await idb("media", s => s.put({ id: m.id, name: m.name, kind, file: f, bg: m.bg }))) m.unsaved = true;
+    if (kind === "image" && m.hole && (!onto || onto === "img") && !look) { bgFor = "all"; setBg(bgOf(m.id)); commit(); toast("Lo puse como marco. Tu video entra solo en el recuadro.", 5000); continue; }
     if (onto === "bg") setBg(bgOf(m.id)); else if (onto === "recbg") recBg(bgOf(m.id));
     else if (onto === "swap") swapTo(m); else if (onto === "his") hisMedia(m);
     else if (onto === "stk") { const t0 = Math.min(T, Math.max(0, total() - .5)), d = kind === "video" ? m.dur : Math.max(3, Math.min(8, m.gif?.dur || 0)); addImg({ m: m.id, n: m.name, x: .5, y: .35, size: .4, an: "pop", t0, t1: total() ? Math.min(t0 + d, Math.max(total(), t0 + 1)) : t0 + d, ...(kind === "video" ? { vol: 0 } : {}) }); T = Math.min(t0 + .4, itemSel().t1 - .05); }
@@ -43,7 +44,7 @@ async function addFiles(files, onto, look) {
 }
 async function prep(m) {
   m.url = URL.createObjectURL(m.file); m.thumbs = [];
-  if (m.kind === "image") { const im = image(m.url); await im.ready; if (!im.naturalWidth) throw 0; m.w = im.naturalWidth; m.h = im.naturalHeight; m.dur = 4; m.thumbs = [m.url]; try { m.gif = await gifCarga(m); } catch (e) { console.warn("No se pudo animar", e); } return; }
+  if (m.kind === "image") { const im = image(m.url); await im.ready; if (!im.naturalWidth) throw 0; m.w = im.naturalWidth; m.h = im.naturalHeight; m.dur = 4; m.thumbs = [m.url]; try { m.hole = buscaHueco(im); } catch { m.hole = null; } try { m.gif = await gifCarga(m); } catch (e) { console.warn("No se pudo animar", e); } return; }
   const v = document.createElement(m.kind === "audio" ? "audio" : "video"); v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = m.url;
   await new Promise((r, n) => { v.onloadedmetadata = r; v.onerror = n; setTimeout(n, 20000); });
   if (!isFinite(v.duration)) { v.currentTime = 1e7; await new Promise(r => { v.ondurationchange = () => isFinite(v.duration) && r(); setTimeout(r, 4000); }); }
