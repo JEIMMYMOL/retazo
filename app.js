@@ -39,7 +39,7 @@ async function addFiles(files, onto, look) {
     else if (onto === "img") addImg({ m: m.id, n: m.name, x: .5, y: .5, size: .55, shp: "round", ...(kind === "video" ? { t0: Math.min(T, Math.max(0, total() - .5)), t1: Math.min(total() || m.dur, Math.min(T, Math.max(0, total() - .5)) + m.dur), vol: 0 } : {}) });
     else if (kind === "audio") { const a = { id: uid(), m: m.id, t0: 0, a: 0, b: m.dur, vol: .5, duck: true, fade: true }; S.audio.push(a); sel = a.id; tab = "music"; for (const c of S.clips) analyse(media.get(c.m)); }
     else { const c = Object.assign(newClip(m), bgDef(S.bg)?.hole && !look?.fit ? { fit: "frame" } : {}, structuredClone(look || {})); if (kind === "video" || kind === "image") { S.clips.push(c); sel = c.id; tab = "cut"; } }
-    $("msg").hidden = true; commit(); if (!onto && !look && clipSel()?.m === m.id) alSubir(clipSel()); analyse(m).then(() => { timeline(); if (tab === "cut") panel(); });
+    $("msg").hidden = true; commit(); if (kind === "image" && ["img", "stk", "swap", undefined, null].includes(onto) && !look) pegRecuerda(m); if (!onto && !look && clipSel()?.m === m.id) alSubir(clipSel()); analyse(m).then(() => { timeline(); if (tab === "cut") panel(); });
   }
 }
 async function prep(m) {
@@ -300,7 +300,7 @@ function panel(top) {
   if (tab === "stk") {
     if (i?.k === "stk") h = `<h2>${esc(STKF[i.s]?.[0] || "Letrero")}</h2>${i.text != null ? `<label><span>Texto</span><textarea id="txt" rows="2">${esc(i.text)}</textarea></label>` : ""}<div class="row"><label>Color<input type="color" id="c1" data-k="c1" value="${i.c1}"></label>${i.text != null ? `<label>Letra<input type="color" id="c2" data-k="c2" value="${i.c2}"></label>` : ""}</div>${rng("size", "Tamaño", i.size, .05, 1.6, .01, "%")}${rng("rot", "Giro", i.rot || 0, -180, 180, 1)}${layerUi(i)}<h2>Agregar otro</h2>`;
     else h = `<p>Toca uno para ponerlo donde está el hilo rosa. Luego lo arrastras, lo agrandas y le cambias el color.</p>`;
-    h += `<button class="go" data-do="stkup">Subir mi sticker o GIF</button><h2>Letreros</h2><div class="ch">${Object.entries(TAGS).map(([k, [n, , a, b]]) => `<button data-tag="${k}" style="background:${a};color:${b}">${n}</button>`).join("")}</div>`;
+    h += `<button class="go" data-do="stkup">Subir mis stickers o GIF</button>${pegUi()}<h2>Letreros</h2><div class="ch">${Object.entries(TAGS).map(([k, [n, , a, b]]) => `<button data-tag="${k}" style="background:${a};color:${b}">${n}</button>`).join("")}</div>`;
     for (const [n, L] of Object.entries(STK)) h += `<h2>${n}</h2><div class="stks">${Object.entries(L).map(([k, [m, c]]) => `<button data-stk="${k}" title="${m}" aria-label="${m}"><img alt="" src="${stkUri(k, c)}"></button>`).join("")}</div>`;
   }
   if (tab === "music") {
@@ -339,7 +339,7 @@ async function makeSubs() {
 }
 async function voiceDo(k) { const c = clipSel(), v = !c[k]; c[k] = v; const key = vkey(c); if (key && !media.get(c.m).vb?.[key]) { const ok = await work("Trabajando en tu voz", say => voiceBuf(media.get(c.m), key, p => say(p, "Quitando el ruido de fondo…"))); if (!ok) c[k] = !v; } commit(); if (vkey(c)) toast("Dale reproducir para oírla."); }
 const DO = {
-  add: () => pick("video/*,image/*"), bgup: () => pick("image/*,video/*", "bg"), imgup: () => pick("image/*,video/*", "img"), stkup: () => pick("image/*,.gif,.webp,video/*", "stk"), mus: () => pick("audio/*,.mp3,.wav,.m4a,.opus,.ogg"),
+  add: () => pick("video/*,image/*"), bgup: () => pick("image/*,video/*", "bg"), imgup: () => pick("image/*,video/*", "img"), stkup: () => pick("image/*,.gif,.webp,video/*", pegSube), mus: () => pick("audio/*,.mp3,.wav,.m4a,.opus,.ogg"),
   new: b => { if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = "Se borra lo actual. Toca otra vez para confirmar"; b.classList.add("go"); return; } S = newState(); sel = null; T = 0; tunes.forEach(e => e.pause()); tunes.clear(); pool.forEach(p => { p.v.removeAttribute("src"); p.m = p.clip = null; }); media.clear(); loadSfx(); media.set("anim", animM); bgv.clear(); idb("media", s => s.clear()); idb("kv", s => s.delete(IDBKeyRange.bound("oido-", "oido-\uffff"))); hist = [JSON.stringify(S)]; hp = 0; save(); refresh(); },
   flip: () => { const c = clipSel(); c.flip = !c.flip; }, center: () => Object.assign(clipSel(), { x: 0, y: 0, scale: 1 }),
   all0: () => { all = false; }, all1: () => { all = true; },
@@ -361,6 +361,7 @@ const NOCOMMIT = ["add", "bgup", "imgup", "stkup", "mus", "new", "subs", "subA",
 $("panel").onclick = e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset; b.blur();
   if (Object.keys(d).some(k => /^f[a-z]$/.test(k)) && fmtClick(d)) return;
+  if (pegClick(d)) return;
   if (d.rec) receta(d.rec);
   else if (d.plam || "pdet" in d || d.pset) ppClick(d);
   else if (d.cs) { cutSeg = d.cs; panel(true); }

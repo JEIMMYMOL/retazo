@@ -2,9 +2,9 @@
 <html lang="es"><head><meta charset="utf-8">
 <title>Retazo</title>
 <meta name="claude:search" content="Editor de video en el navegador, en español. Se graba con teleprompter y con láminas de fondo, se suben tomas, o se edita un video hablado con un formato completo de títulos, dibujos y subtítulos. También crea historias animadas. Se corta en una línea de tiempo con regla de cinta métrica, se quita el fondo, se ponen textos, stickers, transiciones, sonidos y música, y se descarga un MP4 vertical para Reels y TikTok. Tonos pastel: lavanda, rosa y salvia. Video editor.">
-<link rel="manifest" href="manifest.webmanifest?v=24">
-<link rel="icon" href="icono-192.png?v=24">
-<link rel="apple-touch-icon" href="icono-192.png?v=24">
+<link rel="manifest" href="manifest.webmanifest?v=25">
+<link rel="icon" href="icono-192.png?v=25">
+<link rel="apple-touch-icon" href="icono-192.png?v=25">
 <meta name="theme-color" content="#faf5fc">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -84,6 +84,7 @@ aside{grid-area:panel;display:flex;flex-direction:column;border-right:1px solid 
 details{background:var(--up);border-radius:13px;padding:0 12px}details summary{padding:10px 0;font-weight:600;cursor:pointer}details[open]{padding-bottom:10px}
 .lts{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:6px}.lts button{padding:0;overflow:hidden}.lts canvas{width:100%;display:block}
 .stks{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px}.stks button{padding:4px}.stks img{width:100%;display:block}
+.stks.peg{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}.stks.gifs{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}.peg button{aspect-ratio:1;padding:6px;display:grid;place-items:center}.gifs button{aspect-ratio:5/4}.peg button{position:relative;overflow:hidden}.peg img,.peg video{position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);object-fit:contain}.peg [data-px]{outline:3px dashed var(--red)}
 .fmts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.fmts button{padding:5px 5px 8px;display:grid;gap:3px;align-content:start;justify-items:center;text-align:center;line-height:1.2}.fmts canvas{width:100%;border-radius:10px;display:block}.fmts b{font-size:14px;margin-top:3px}.fmts span{font-weight:400;font-size:13px;color:var(--soft)}@media(min-width:900px){.fmts{grid-template-columns:repeat(2,minmax(0,1fr))}.fmts canvas{width:78%}}.stks button[aria-pressed=true]{outline:3px solid var(--deep)}
 .med{display:flex;align-items:center;gap:10px;background:var(--up);border-radius:13px;padding:6px 6px 6px 10px}
 .med b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
@@ -197,18 +198,19 @@ body.empty #time{display:none}body.empty{grid-template:"top" auto "stage" minmax
 <dialog id="dlg"></dialog>
 <input type="file" id="file" multiple hidden>
 <script src="mediabunny.min.js"></script>
-<script src="motor.js?v=24"></script>
-<script src="gif.js?v=24"></script>
-<script src="efectos.js?v=24"></script>
-<script src="stickers.js?v=24"></script>
-<script src="toma.js?v=24"></script>
-<script src="dibujo.js?v=24"></script>
-<script src="biblio.js?v=24"></script>
-<script src="subtitulos.js?v=24"></script>
-<script src="mejoras.js?v=24"></script>
-<script src="app.js?v=24"></script>
-<script src="grabar.js?v=24"></script>
-<script src="presenta.js?v=24"></script>
-<script src="historia.js?v=24"></script>
-<script src="formatos.js?v=24"></script>
+<script src="motor.js?v=25"></script>
+<script src="gif.js?v=25"></script>
+<script src="efectos.js?v=25"></script>
+<script src="stickers.js?v=25"></script>
+<script src="toma.js?v=25"></script>
+<script src="dibujo.js?v=25"></script>
+<script src="biblio.js?v=25"></script>
+<script src="subtitulos.js?v=25"></script>
+<script src="mejoras.js?v=25"></script>
+<script src="app.js?v=25"></script>
+<script src="grabar.js?v=25"></script>
+<script src="presenta.js?v=25"></script>
+<script src="historia.js?v=25"></script>
+<script src="pegatinas.js?v=25"></script>
+<script src="formatos.js?v=25"></script>
 </body></html>
