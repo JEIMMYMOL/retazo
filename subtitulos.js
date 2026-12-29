@@ -17,7 +17,10 @@ async function oirMedio(m, O, say, a, b) {
   m.pal = W; idb("kv", s => s.put(W, "oido-" + m.id)); return W;
 }
 const conVoz = () => [...layout().filter(o => media.get(o.c.m)?.kind === "video" && o.c.vol > 0).map(o => ({ m: media.get(o.c.m), a: o.c.a, b: o.c.b, t0: o.t0, v: o.c.speed, fin: o.t1 - o.ov })), ...S.audio.filter(a => a.voz).map(a => ({ m: media.get(a.m), a: a.a, b: a.b, t0: a.t0, v: 1, fin: a.t0 + a.b - a.a }))].filter(f => f.m);
-const subY = () => { const L = S.clips; return L.some(c => c.fit === "frame") ? .25 : L.some(c => c.rm === "auto") ? .2 : S.items.some(i => i.his) ? .15 : .16; };
+/* Altura de los subtítulos en los marcos que dejan una franja libre encima del recuadro. */
+const subMarco = () => { if (S.fmt !== "9:16" || !S.clips.some(c => c.fit === "frame")) return null; const d = bgDef(S.bg) || S.clips.map(c => bgDef(c.bg)).find(Boolean); return d?.sub || (d?.hole?.[1] >= 690 && d.file ? (d.hole[1] - 137) / 1920 : null); };
+const subsAlMarco = () => { const y = subMarco(); if (y) for (const i of S.items) if (i.sub) { i.y = y; i.ay = 0; } };
+const subY = () => { const L = S.clips; if (subMarco()) return subMarco(); return L.some(c => c.fit === "frame") ? .25 : L.some(c => c.rm === "auto") ? .2 : S.items.some(i => i.his) ? .15 : .16; };
 function armaSubs(F) {
   const W = []; for (const f of F) for (const [t, p, q] of f.m.pal || []) { const mid = (p + q) / 2; if (mid < f.a || mid > f.b) continue; W.push([t, f.t0 + (Math.max(p, f.a) - f.a) / f.v, Math.min(f.fin, f.t0 + (Math.min(q, f.b) - f.a) / f.v), f]); } W.sort((a, b) => a[1] - b[1]);
   const G = []; let cur = []; const cierra = () => { if (cur.length) G.push(cur); cur = []; }; W.forEach((w, i) => { if (cur.length && (w[3] !== cur[0][3] || w[1] - cur.at(-1)[2] > .55)) cierra(); cur.push(w); if (cur.length >= perLine || /[.!?…]$/.test(w[0]) || /[,;:]$/.test(w[0]) && cur.length > perLine / 2) cierra(); }); cierra();

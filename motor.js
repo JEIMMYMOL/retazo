@@ -16,13 +16,24 @@ const BGS = [
   { id: "hada-marco-lavanda", n: "Marco lavanda", hole: [75, 403, 930, 1194, 32] },
   { id: "hada-marco-navidad", n: "Marco Navidad", hole: [75, 403, 930, 1194, 32] },
   { id: "hada-marco-salvia", n: "Marco salvia", hole: [75, 403, 930, 1194, 32] },
-  { id: "hada-t1-cap0", n: "Empieza aquí", hole: [75, 845, 930, 916, 43] },
-  { id: "hada-t1-cap1", n: "Cap 1 · El derecho no son solo leyes", hole: [75, 845, 930, 916, 43] },
-  { id: "hada-t1-cap2", n: "Cap 2 · El derecho vs. mi derecho", hole: [75, 845, 930, 916, 43] },
-  { id: "hada-t1-cap3", n: "Cap 3 · ¿Ojo por ojo era pura venganza?", hole: [75, 845, 930, 916, 43] },
-  { id: "hada-t1-cap4", n: "Cap 4 · Dracón y Solón", hole: [75, 845, 930, 916, 43] },
-  { id: "hada-t1-cap5", n: "Cap 5 · Costumbre vs. ley escrita", hole: [75, 845, 930, 916, 43] },
-  { id: "hada-t1-cap6", n: "Cap 6 · La línea del tiempo", hole: [75, 845, 930, 916, 43] }];
+  { id: "hada-t1-cap0", n: "Empieza aquí · Soy Tu Aboga-Hada", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap1", n: "Cap 1 · El derecho no son solo leyes", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap2", n: "Cap 2 · El derecho vs. mi derecho", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap3", n: "Cap 3 · ¿Ojo por ojo era pura venganza?", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap4", n: "Cap 4 · Dracón y Solón", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap5", n: "Cap 5 · Costumbre vs. ley escrita", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap6", n: "Cap 6 · Las Doce Tablas", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap7", n: "Cap 7 · Ius civile vs. ius gentium", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap8", n: "Cap 8 · ¿Cómo se probaba un contrato en Roma?", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap9", n: "Cap 9 · Persona vs. cosa en Roma", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap10", n: "Cap 10 · Justiniano y el Corpus Iuris Civilis", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap11", n: "Cap 11 · ¿El derecho romano ya no sirve?", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap12", n: "Cap 12 · De Bolonia a Napoleón", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap13", n: "Cap 13 · De Roma a América: las Leyes de Indias", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap14", n: "Cap 14 · Derecho continental vs. common law", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-cap15", n: "Cap 15 · ¿Quién escribió nuestro Código Civil?", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-especial", n: "Especial · ¿La IA ya tiene reglas en Colombia?", hole: [63, 719, 954, 1080, 43], sub: .302 },
+  { id: "hada-t1-repaso", n: "Repaso · La línea del tiempo del derecho antiguo", hole: [63, 719, 954, 1080, 43], sub: .302 }];
 const DEFHOLE = [90, 330, 900, 1300, 36];
 const COLORS = ["#ffffff", "#faf7f2", "#e6e0f3", "#8ba888", "#3d2e5c", "#22304a", "#f2402f", "#111111"];
 
